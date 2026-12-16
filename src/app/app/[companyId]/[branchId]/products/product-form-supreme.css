@@ -1,0 +1,13 @@
+.product-new-page{max-width:920px;margin:auto;color:#14233b}
+.tr-dark .product-new-page{color:#eef5ff}
+.product-new-page>a{color:#075bc5;font-weight:800}.tr-dark .product-new-page>a{color:#8bcaff}
+.product-new-page>h1{font-size:clamp(1.8rem,2.5vw,2.5rem);font-weight:850;letter-spacing:-.04em}
+.product-supreme{border-color:#d7e2ee;background:#fff;color:#14233b;box-shadow:0 12px 28px #071a3210}
+.product-supreme h2,.product-supreme h3{font-weight:850}
+.product-supreme input,.product-supreme select,.product-supreme textarea{font-size:.9rem}
+.product-supreme button{min-height:44px}
+.tr-dark .product-supreme{border-color:#344965;background:#172338;color:#eef5ff}
+.tr-dark .product-supreme label,.tr-dark .product-supreme h2,.tr-dark .product-supreme h3{color:#eef5ff}
+.tr-dark .product-supreme input,.tr-dark .product-supreme select,.tr-dark .product-supreme textarea{border-color:#344965;background:#101d31;color:#eef5ff}
+.tr-dark .product-supreme input::placeholder,.tr-dark .product-supreme textarea::placeholder{color:#a8bad1}
+.tr-dark .product-supreme button[type=button]{border-color:#3a5679;color:#9ccfff}

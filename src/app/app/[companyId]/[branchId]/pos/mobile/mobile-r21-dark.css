@@ -1,0 +1,12 @@
+/* R21 Escuro is calmer than the original blue-glow mobile palette. */
+.mobile-theme-frame.dark{background:#0d1728}
+.mobile-theme-frame.dark .mobile-theme-bar{background:#111d34;border-bottom:1px solid #30425e}
+.mobile-theme-frame.dark .mobile-pos-home{background:#0d1728;color:#edf4ff}
+.mobile-theme-frame.dark .mobile-header{border-color:#344965;background:linear-gradient(105deg,#111d34,#0b1730);box-shadow:0 6px 24px #0002}
+.mobile-theme-frame.dark .mobile-context,.mobile-theme-frame.dark .mobile-stats{border-color:#344965;background:#172338;box-shadow:0 6px 24px #0002}
+.mobile-theme-frame.dark .mobile-context>span,.mobile-theme-frame.dark .mobile-stats>div{border-color:#344965}
+.mobile-theme-frame.dark .mobile-header-states>span,.mobile-theme-frame.dark .mobile-header-states>a{border-color:#456483;background:#172b45}
+.mobile-theme-frame.dark .mobile-tile:not(.blue){border-color:#344965;background:#172338;box-shadow:0 4px 20px #0002}
+.mobile-theme-frame.dark .mobile-tile:not(.blue):hover{border-color:#4f9ddd;background:#1b304d}
+.mobile-theme-frame.dark .mobile-footer{border-color:#344965;background:#111d34}
+.mobile-theme-frame.dark .mobile-footer button{border-color:#456483;background:#172b45}

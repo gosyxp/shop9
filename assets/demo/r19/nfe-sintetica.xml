@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+  <infNFe Id="NFe00000000000000000000000000000000000000000000" versao="4.00">
+    <ide><nNF>1</nNF><dhEmi>2026-12-12T12:00:00-03:00</dhEmi></ide>
+    <emit><CNPJ>00000000000000</CNPJ><xNome>FORNECEDOR SINTETICO R19</xNome></emit>
+    <det nItem="1"><prod><cProd>XML-DEMO-001</cProd><cEAN>SEM GTIN</cEAN><xProd>DEMO Lampada LED 9 W</xProd><NCM>85395000</NCM><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>10.0000</vUnCom><vProd>20.00</vProd></prod></det>
+    <total><ICMSTot><vNF>20.00</vNF></ICMSTot></total>
+  </infNFe>
+</NFe>

@@ -1,0 +1,100 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { getScope } from '@/lib/scope';
+import { parseMoney } from '@/lib/money';
+import { parseNfeXml } from '@/lib/nfe-parser';
+import { nfeReceiptBlockReason } from '@/lib/nfe-receipt-eligibility';
+
+export type NfeState={error?:string;id?:string;success?:boolean};
+export type NfeBatchState={error?:string;results?:{name:string;id?:string;error?:string}[]};
+const scope=z.object({company_id:z.uuid(),branch_id:z.uuid()});
+const manager=(role:string)=>['owner','admin','manager'].includes(role);
+
+export async function stageNfeImport(_previous:NfeState,form:FormData):Promise<NfeState>{
+  const parsed=scope.safeParse(Object.fromEntries(form));
+  if(!parsed.success)return {error:'Empresa ou filial inválida.'};
+  const file=form.get('file');
+  if(!(file instanceof File)||file.size<100||file.size>1048576||!file.name.toLowerCase().endsWith('.xml'))
+    return {error:'Selecione um XML NF-e de até 1 MB.'};
+  const v=parsed.data,{supabase,membership}=await getScope(parsed.data.company_id,parsed.data.branch_id);
+  if(!manager(membership.role))return {error:'Importação XML exige perfil de gestão.'};
+  try{
+    const {xml,sha256,document}=await parseNfeXml(Buffer.from(await file.arrayBuffer()));
+    const {data,error}=await supabase.rpc('stage_nfe_import_v3',{p_company_id:v.company_id,p_branch_id:v.branch_id,
+      p_document:document,p_xml:xml,p_sha256:sha256});
+    if(error)return {error:error.message.includes('already imported')?'Esta chave fiscal já foi importada.':'XML não foi preparado. Confira itens, valores e possível duplicidade.'};
+    revalidatePath(`/app/${v.company_id}/${v.branch_id}/nfe-imports`);
+    return {id:String(data)};
+  }catch(error){return {error:error instanceof Error?error.message:'Não foi possível ler o XML.'};}
+}
+
+export async function stageNfeBatch(_previous:NfeBatchState,form:FormData):Promise<NfeBatchState>{
+  const parsed=scope.safeParse(Object.fromEntries(form));
+  if(!parsed.success)return {error:'Empresa ou filial inválida.'};
+  const files=form.getAll('files');
+  if(!files.length||files.length>10||files.some(file=>!(file instanceof File)) ||
+    files.reduce((size,file)=>size+(file instanceof File?file.size:0),0)>10*1048576)
+    return {error:'Selecione de 1 a 10 arquivos XML, com até 10 MB no total.'};
+  const v=parsed.data,{supabase,membership}=await getScope(v.company_id,v.branch_id);
+  if(!manager(membership.role))return {error:'Importação XML exige perfil de gestão.'};
+  const results:NfeBatchState['results']=[];
+  for(const entry of files){
+    const file=entry as File;
+    if(file.size<100||file.size>1048576||!file.name.toLowerCase().endsWith('.xml')){
+      results.push({name:file.name,error:'Arquivo fora do formato ou limite de 1 MB.'});continue;
+    }
+    try{
+      const {xml,sha256,document}=await parseNfeXml(Buffer.from(await file.arrayBuffer()));
+      const {data,error}=await supabase.rpc('stage_nfe_import_v3',{p_company_id:v.company_id,p_branch_id:v.branch_id,
+        p_document:document,p_xml:xml,p_sha256:sha256});
+      if(error||!data)results.push({name:file.name,error:error?.message.includes('already imported')?'Chave já importada.':'Não preparado; confira chave, escopo e duplicidade.'});
+      else results.push({name:file.name,id:String(data)});
+    }catch(error){results.push({name:file.name,error:error instanceof Error?error.message:'XML inválido.'});}
+  }
+  if(results.some(result=>result.id))revalidatePath(`/app/${v.company_id}/${v.branch_id}/nfe-imports`);
+  return {results};
+}
+
+export async function confirmNfeImport(_previous:NfeState,form:FormData):Promise<NfeState>{
+  const parsed=scope.extend({import_id:z.uuid(),authorize_payable:z.literal('yes')}).safeParse(Object.fromEntries(form));
+  if(!parsed.success)return {error:'Confirme a importação e a criação da conta a pagar.'};
+  const v=parsed.data,{supabase,membership}=await getScope(parsed.data.company_id,parsed.data.branch_id);
+  if(!manager(membership.role))return {error:'Confirmação exige perfil de gestão.'};
+  const [invoiceResult,linesResult]=await Promise.all([
+    supabase.from('nfe_imports').select('access_key,invoice_total_cents,invoice_details,original_xml,xml_sha256').eq('company_id',v.company_id)
+      .eq('branch_id',v.branch_id).eq('id',v.import_id).maybeSingle(),
+    supabase.from('nfe_import_lines').select('id,quantity,unit_cost_cents,total_cents').eq('company_id',v.company_id)
+      .eq('branch_id',v.branch_id).eq('import_id',v.import_id).order('number'),
+  ]);
+  const invoice=invoiceResult.data,lines=linesResult.data;
+  if(invoiceResult.error||linesResult.error||!invoice||!lines?.length)return {error:'Itens ou XML da NF-e indisponíveis.'};
+  if(invoice.invoice_details===null)return {error:'Reenvie este XML para preparar a nota com o leitor atual.'};
+  try{
+    const parsed=await parseNfeXml(Buffer.from(invoice.original_xml,'utf8'));
+    if(parsed.sha256!==invoice.xml_sha256||parsed.document.access_key!==invoice.access_key||
+      parsed.document.invoice_total_cents!==Number(invoice.invoice_total_cents))return {error:'XML armazenado diverge da nota preparada.'};
+    const reason=nfeReceiptBlockReason(parsed.document,lines);
+    if(reason)return {error:reason};
+  }catch{return {error:'XML original não pôde ser relido. Nenhum item foi recebido.'};}
+  const mappings=[];
+  for(const line of lines){
+    const choice=String(form.get(`product:${line.id}`)??'');
+    if(choice==='new'){
+      const price=parseMoney(String(form.get(`price:${line.id}`)??''));
+      if(price===null||price<=0)return {error:'Informe preço de venda válido para cada produto novo.'};
+      mappings.push({line_id:line.id,product_id:null,sale_price_cents:price});
+    }else if(z.uuid().safeParse(choice).success){mappings.push({line_id:line.id,product_id:choice});}
+    else return {error:'Escolha um produto cadastrado ou crie um novo para cada item.'};
+  }
+  const {error}=await supabase.rpc('confirm_nfe_import',{p_import_id:v.import_id,p_mappings:mappings,p_authorize_payable:true});
+  if(error)return {error:error.message.includes('sale price below cost')?'O preço de venda de produto novo deve cobrir o custo.':
+    error.message.includes('components require allocation')?'A nota contém ajustes ou duplicatas que exigem rateio antes do recebimento. Nenhum item foi recebido.':
+    error.message.includes('unit conversion required')?'A unidade do XML difere da unidade do produto. Configure a conversão antes do recebimento.':
+    error.message.includes('totals require allocation')?'O total da nota ou de um item exige rateio antes de gerar a conta a pagar. Nenhum item foi recebido.':
+    'Importação não concluída. Nenhum item foi recebido; revise os vínculos e valores.'};
+  const base=`/app/${v.company_id}/${v.branch_id}`;
+  revalidatePath(`${base}/nfe-imports`);revalidatePath(`${base}/stock`);revalidatePath(`${base}/finance`);revalidatePath(`${base}/products`);
+  return {id:v.import_id,success:true};
+}

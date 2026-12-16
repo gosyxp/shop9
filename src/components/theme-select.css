@@ -1,0 +1,6 @@
+.tr-theme-select{display:flex;align-items:center;gap:5px;flex:none;min-height:36px;padding:0 8px;border:1px solid #8aa9ca5b;border-radius:9px;background:#ffffff0d;color:#e9f3ff;cursor:pointer}
+.tr-theme-select:hover,.tr-theme-select:focus-within{border-color:#6dc5ff;background:#ffffff1a}.tr-theme-select:focus-within{box-shadow:0 0 0 3px #00a3ff35}
+.tr-theme-select select{min-width:62px;max-width:74px;border:0;outline:0;appearance:none;background:transparent;color:inherit;font-size:.72rem;font-weight:750;cursor:pointer}
+.tr-theme-select select option{background:#fff;color:#14233d}
+.tr-theme-select svg{flex:none}
+.tr-workspace .tr-topbar .tr-theme-select{border-color:#cbd9e9;background:#f5f7fb;color:#173654}

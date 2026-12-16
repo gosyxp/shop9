@@ -1,0 +1,49 @@
+{
+  "name": "tr-control-terminal",
+  "version": "0.1.0-alpha.21",
+  "private": true,
+  "description": "Terminal Windows do TR Control",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "br.com.trdesign.trcontrol.terminal",
+    "productName": "TR Control Terminal",
+    "asar": true,
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "settings.cjs",
+      "ui/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "../dist/releases/0.1.0-alpha/Terminal"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "assets/tr-control.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "assets/tr-control.ico",
+      "uninstallerIcon": "assets/tr-control.ico",
+      "installerHeader": "assets/installer-header.bmp",
+      "installerSidebar": "assets/installer-sidebar.bmp",
+      "uninstallerSidebar": "assets/installer-sidebar.bmp",
+      "artifactName": "TR-Control-Terminal-Setup-0.1.0-alpha-r21.exe",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "TR Control Terminal"
+    }
+  }
+}

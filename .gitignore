@@ -1,0 +1,19 @@
+node_modules
+.next
+.next-*/
+.env*.local
+.env
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+.local-demo/
+.r21-demo-pgdata*
+.r21-live-*.log
+
+/dist/
+/output/
+/TR-CONTROL-DEMONSTRACAO/
+/TR-CONTROL-TITANIUM-FINAL-DEMO/
+/R22-SUPREME-PRINTS/
+/TR CONTROL.zip

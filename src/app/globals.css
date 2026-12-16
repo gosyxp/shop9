@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+:root {
+  --supreme-navy: #0b1220;
+  --supreme-navy-soft: #0b2340;
+  --supreme-blue: #2563eb;
+  --supreme-cyan: #00a3ff;
+  --supreme-green: #16a34a;
+  --supreme-red: #dc2626;
+  --supreme-amber: #f5b942;
+  --supreme-surface: #ffffff;
+  --supreme-canvas: #f4f7fc;
+  --supreme-border: #dce5ef;
+  --supreme-radius: 12px;
+  --supreme-shadow: 0 8px 28px #1023480b;
+  --background: #f4f7fc;
+  --foreground: #111827;
+  --muted: #66738b;
+  --line: #CBD5E1;
+  --navy: #071426;
+  --blue: #007BFF;
+  --cyan: #00C8FF;
+  --positive: #10B981;
+  --critical: #EF4444;
+  --white: #FFFFFF;
+  --font-sans: Inter, "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:where(a,button,input,select,textarea,summary):focus-visible { outline: 3px solid #00a3ff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+::selection { background: #CBD5E1; }
+.tr-workspace { background:#f5f7fb; color:#111827; }
+.tr-topbar { background:#fff; border-color:#e5eaf1; }
+.tr-search { background:#f5f7fb; border-color:#e0e7f0; }
+.tr-dark { background:#101827; color:#e8eef8; }
+.tr-dark .tr-topbar { background:#172338; border-color:#293a55; }
+.tr-dark .tr-search { background:#101827; border-color:#35435b; }
+.tr-dark .tr-card { background:#172338; border-color:#2d405c; }
+.tr-dark button.bg-white, .tr-dark a.bg-white { background:#172338; color:#e8eef8; border-color:#35435b; }
+.tr-tabs { scrollbar-width:none; }
+.tr-tabs::-webkit-scrollbar { display:none; }
+@media print {
+  body, .tr-workspace { background:#fff !important; color:#111827 !important; }
+  .tr-workspace aside, .tr-topbar, .tr-workspace [role="status"] { display:none !important; }
+  .tr-workspace > div { display:block !important; }
+  .tr-workspace main { max-width:none !important; }
+}

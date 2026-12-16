@@ -1,0 +1,145 @@
+/* Finishing details shared by the three PDV appearances. */
+.pos-fullscreen-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #6685a84d;
+  border-radius: 10px;
+  background: #ffffff12;
+  color: #e8f2ff;
+}
+.pos-fullscreen-toggle:hover { background: #ffffff26; }
+.pos-fullscreen-error {
+  padding: 7px 16px;
+  background: #7f1d1d;
+  color: #fff;
+  font-size: .75rem;
+}
+.pos-experience:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  min-height: 100vh;
+  overflow: auto;
+}
+.pos-result-photo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border: 1px solid #c9d9ec;
+  border-radius: 8px;
+  background: #f4f7fc;
+  color: #4474ad;
+}
+.pos-result-photo img { width: 100%; height: 100%; object-fit: cover; }
+.pos-pay-symbol {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 8px;
+  background: #ffffff25;
+}
+.pos-pay-symbol svg { width: 21px; height: 21px; }
+.pos-pay-symbol.cash { color: #4ade80; }
+.pos-pay-symbol.pix { color: #48d6df; }
+.pos-pay-symbol.credit,.pos-pay-symbol.debit { color: #acd1ff; }
+.pos-pay-symbol.account { color: #ffd166; }
+.pos-pay-symbol.mixed { color: #c4a4ff; }
+
+/* The Escuro sales desk is the commercial presentation layout. */
+.pos-ref .pos-header-operator small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-ref .pos-work-area { position: relative; }
+.pos-ref .pos-results {
+  position: absolute;
+  z-index: 30;
+  top: 88px;
+  left: 8px;
+  right: 8px;
+  max-height: 330px;
+  margin: 0;
+  overflow-y: auto;
+  border: 1px solid #64adfa;
+  background: #f5f9ff;
+  box-shadow: 0 16px 32px #04132980;
+  color: #172a45;
+}
+.pos-ref .pos-results>div { min-height: 62px; border-color: #d7e2f0; }
+.pos-ref .pos-results>div.selected,.pos-ref .pos-results>div:hover { background: #dcecff; }
+.pos-ref .pos-results button strong { font-size: .87rem; }
+.pos-ref .pos-results button small { color: #516985; font-size: .72rem; }
+.pos-ref .pos-results>div>strong { color: #0d3d81; font-size: .9rem; }
+.pos-ref .pos-quick-tile { flex-basis: 148px; }
+.pos-ref .pos-quick-product {
+  display: grid;
+  grid-template-columns: 42px minmax(0,1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 7px;
+  min-height: 54px;
+  padding: 4px 7px;
+}
+.pos-ref .pos-feature-photo {
+  display: block;
+  grid-column: 1;
+  grid-row: 1/3;
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
+  background: #e8eef7;
+  object-fit: cover;
+}
+.pos-ref .pos-quick-product strong { grid-column: 2; grid-row: 1; max-height: 17px; font-size: .72rem; }
+.pos-ref .pos-quick-product b { grid-column: 2; grid-row: 2; font-size: .75rem; }
+.pos-ref .pos-quick-product:not(:has(.pos-feature-photo)) { grid-template-columns: 1fr; }
+.pos-ref .pos-quick-product:not(:has(.pos-feature-photo)) strong,
+.pos-ref .pos-quick-product:not(:has(.pos-feature-photo)) b { grid-column: 1; }
+.pos-ref .pos-cart-head { min-height: 35px; font-size: .72rem; letter-spacing: .04em; }
+.pos-ref .pos-cart-row { min-height: 62px; font-size: .82rem; }
+.pos-ref .pos-cart-row .pos-item small { color: #5e7189; font-size: .7rem; }
+.pos-ref .pos-cart-row input { height: 34px; font-size: .78rem; }
+.pos-ref .pos-cart-row>button { width: 32px; height: 32px; }
+.pos-ref .pos-payment-buttons button { min-height: 67px; gap: 3px; font-size: .79rem; }
+.pos-ref .pos-payment-buttons .pos-pay-symbol { width: 31px; height: 31px; }
+.pos-ref .pos-total-card .pos-total { min-height: 64px; align-items: center; }
+.pos-ref .pos-total-card .pos-total span { font-size: .76rem; }
+.pos-ref .pos-total-card .pos-total strong {
+  font-size: clamp(2rem,2.5vw,2.6rem) !important;
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
+}
+.pos-ref .pos-checkout-actions { order: 3; margin-top: 2px; }
+.pos-ref .pos-adjustments { order: 4; }
+.pos-touch .pos-product-tile>button:last-child { min-height: 166px; }
+.pos-touch .pos-product-tile .pos-favorite {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.pos-touch .pos-categories button,.pos-touch .pos-keypad button { min-height: 48px; }
+.pos-touch .pos-payment-buttons button { min-height: 78px; }
+@media (pointer:coarse) {
+  .pos-experience .pos-footer>button,
+  .pos-experience .pos-footer>a,
+  .pos-experience .pos-footer details>summary,
+  .pos-experience .pos-view-toggle button,
+  .pos-experience .pos-payment-buttons button { min-height: 48px; }
+}
+@media (max-width: 1100px) {
+  .pos-ref .pos-quick-tile { flex-basis: 135px; }
+  .pos-ref .pos-cart-row { font-size: .72rem; }
+}
+@media (max-width: 650px) {
+  .pos-ref .pos-results { top: 86px; }
+  .pos-ref .pos-cart-row { min-height: 76px; }
+  .pos-ref .pos-total-card .pos-total strong { font-size: 1.9rem !important; }
+}

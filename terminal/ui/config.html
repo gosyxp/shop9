@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TR Control Terminal</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/config.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="brand"><div class="mark">TR</div><div><h1>TR Control Terminal</h1><p>Gestão e frente de caixa na rede interna</p></div></header>
+    <section class="card">
+      <h2>Conectar ao servidor</h2>
+      <p class="hint">Use o endereço do computador servidor. Em outro computador, configure HTTPS com certificado confiável.</p>
+      <label>IP ou hostname do servidor<input id="server" autocomplete="off" spellcheck="false" placeholder="servidor.local:3443"></label>
+      <label>Identificação da estação<input id="station" autocomplete="off" spellcheck="false" placeholder="CAIXA-01" maxlength="32"></label>
+      <p class="station-id">Identificador único: <code id="station-id">Será criado ao salvar</code></p>
+      <label>Chave de pareamento do servidor<input id="pair-key" type="password" autocomplete="off" spellcheck="false" placeholder="Informe após cadastrar este identificador no servidor"></label>
+      <p class="hint" id="pair-status">A chave é necessária somente para acesso HTTPS pela LAN.</p>
+      <div class="actions"><button id="save" type="button">Salvar configuração</button><button id="test" type="button" class="secondary">Testar comunicação</button></div>
+      <p id="message" class="message" role="status" aria-live="polite"></p>
+    </section>
+    <section class="card">
+      <h2>Estado da conexão</h2>
+      <div id="diagnostics" class="diagnostics"><p>Teste a comunicação para ver servidor, banco e saída externa.</p></div>
+      <div class="actions"><button id="gestao" type="button">Abrir Gestão</button><button id="pdv" type="button" class="secondary">Abrir PDV</button></div>
+      <p class="hint">O login e as permissões são controlados pelo servidor local. O terminal não acessa PostgreSQL diretamente.</p>
+    </section>
+    <footer>F11 tela cheia · Ctrl+1 Gestão · Ctrl+2 PDV · Ctrl+R reconectar · Ctrl+P imprimir · Ctrl+, configuração</footer>
+  </main>
+</body>
+</html>
