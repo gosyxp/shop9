@@ -67,6 +67,8 @@ export async function saveSale(_previous:PosState,form:FormData):Promise<PosStat
     if(error.message.includes('seller mismatch'))return {error:'A venda suspensa pertence a outro vendedor.'};
     if(error.message.includes('idempotency key reused'))return {error:'Esta tentativa de venda já foi utilizada. Atualize a página.'};
     if(error.message.includes('credit limit exceeded'))return {error:'Limite de crédito do cliente insuficiente.'};
+    if(error.message.includes('approved discount cart changed'))
+      return {error:'Os itens, preços ou ajustes mudaram após a aprovação. Confira os valores e peça a um gerente para concluir a venda ou aprovar um novo carrinho.'};
     if(error.message.includes('manager discount approval required'))return {error:'Desconto especial exige aprovação gerencial. Suspenda a venda e solicite aprovação.'};
     return {error:'Não foi possível registrar a venda. Confira os dados e tente novamente.'};
   }
