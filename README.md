@@ -4,7 +4,7 @@ ERP comercial da TR Design. **Gestão completa. Controle inteligente.**
 
 > **Versão de teste para Windows.** As operações essenciais usam o servidor e o PostgreSQL local. A homologação com a internet desligada, o ensaio em rede física e a validação dos instaladores em máquinas limpas continuam pendentes.
 >
-> Consulte o [quadro de continuidade](docs/continuidade.md), a [demonstração portátil](docs/demo-portatil.md), o [servidor e Terminal Windows](docs/operacao-windows.md), a [gestão da equipe](docs/local-staff.md) e os [limites das integrações](docs/pagamentos-e-fiscal.md).
+> Consulte a [verificação das correções de caixa, estoque e financeiro](docs/verificacao-integridade.md), o [quadro de continuidade](docs/continuidade.md), a [demonstração portátil](docs/demo-portatil.md), o [servidor e Terminal Windows](docs/operacao-windows.md), a [gestão da equipe](docs/local-staff.md) e os [limites das integrações](docs/pagamentos-e-fiscal.md).
 
 Esta entrega inclui a fundação multiempresa, interface, dashboard baseado no banco, catálogo, busca, importação CSV, livro de estoque, inventário, transferências, PDV, financeiro com conciliação bancária manual e despesas mensais geradas sob comando, clientes com limite de crédito e o fluxo inicial de compras e abastecimento. O projeto Supabase de homologação foi informado, mas ainda faltam credenciais locais e confirmação de que ele é exclusivo de homologação. Não há implantação de produção.
 
@@ -27,9 +27,9 @@ Com confirmação de e-mail ativada, o usuário confirma o endereço antes de en
 
 ## Verificações
 
-Com Node 24.10 ou superior, execute `npm ci`, `npm run typecheck`, `npm run lint` e `npm test`. A suíte prepara bases sintéticas para os testes de banco. No Windows também cobre os scripts fiscais e a verificação do pacote de servidor. O teste do esquema compara as funções chamadas pela aplicação com os tipos de retorno do banco.
+Com Node 24.10 ou superior, execute `npm ci`, `npm run typecheck`, `npm run lint` e `npm test`. A suíte prepara bases sintéticas para os testes de banco. Com o PowerShell 7 disponível em outros sistemas, a suíte também cobre XML, esquemas fiscais e a verificação do pacote do servidor. A proteção de certificados com DPAPI exige Windows. O teste do esquema compara as funções chamadas pela aplicação com os tipos de retorno do banco.
 
-- `npm run build` e `npm run test:http` verificam uma demonstração em porta temporária. Para o standalone configure `TR_CONTROL_BUILD_DIST_DIR=.next-package` antes do teste.
+- `npm run build` e `npm run test:http` verificam uma demonstração em porta temporária. Para o standalone, compile com `TR_CONTROL_PACKAGE=1` e `TR_CONTROL_BUILD_DIST_DIR=.next-package`. Mantenha essas variáveis no teste para executar `server.js` em uma cópia isolada com os arquivos da demonstração portátil.
 - `npm run test:native` usa uma pasta nova de teste e uma porta local temporária. Defina `TR_TEST_PG_BIN` com o caminho dos binários de PostgreSQL 17 compatíveis com o Windows.
 - `npm run test:lan` precisa de OpenSSL e testa o gateway no próprio computador. `npm run bench:search` mede consultas até 100 mil produtos sintéticos.
 - `npm run package:demo` usa o build standalone em `.next-package`. Execute `npm run test:portable` sobre uma cópia ainda sem dados. A [documentação Windows](docs/operacao-windows.md) detalha os insumos para os demais pacotes.

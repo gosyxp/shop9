@@ -20,6 +20,8 @@ $env:TR_CONTROL_PACKAGE = '1'
 $env:TR_CONTROL_BUILD_DIST_DIR = '.next-package'
 npm.cmd run build
 if ($LASTEXITCODE -ne 0) { throw 'Build incompleto' }
+npm.cmd run test:http
+if ($LASTEXITCODE -ne 0) { throw 'Falha no teste HTTP do standalone' }
 Remove-Item Env:TR_CONTROL_PACKAGE, Env:TR_CONTROL_BUILD_DIST_DIR
 ```
 
