@@ -43,7 +43,8 @@ if (-not $ProvisionOnly -and -not $principal.IsInRole([Security.Principal.Window
 
 Write-Host 'TR Control Server Alpha — configuração inicial local'
 $email = (Read-Host 'E-mail do administrador').Trim().ToLowerInvariant()
-if ($email -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') { throw 'E-mail inválido.' }
+& $node (Join-Path $app 'scripts\local-admin.mjs') validate-email $email
+if ($LASTEXITCODE -ne 0) { throw 'E-mail inválido para o primeiro acesso.' }
 $secureAdmin = Read-Host 'Senha do administrador (mínimo 14 caracteres)' -AsSecureString
 $adminPassword = [System.Net.NetworkCredential]::new('', $secureAdmin).Password
 if ($adminPassword.Length -lt 14) { throw 'Senha do administrador deve ter 14 caracteres ou mais.' }

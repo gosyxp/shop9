@@ -8,7 +8,7 @@ export const metadata = { title: 'Escolher frente de caixa' };
 
 export default async function PdvShortcutPage() {
   const assignedBranch = await stationBranchId();
-  const { supabase, memberships } = await getMemberships();
+  const { supabase, memberships } = await getMemberships('pdv');
   if (!memberships.length) redirect('/onboarding');
 
   const allowedCompanies = memberships
@@ -19,6 +19,7 @@ export default async function PdvShortcutPage() {
   const { data, error } = await supabase.from('branches')
     .select('id,name,company_id')
     .in('company_id', allowedCompanies)
+    .eq('active', true)
     .order('name');
   if (error) throw new Error('Não foi possível carregar as filiais para o PDV.');
   const branches = (data ?? []).filter(branch => !assignedBranch || branch.id === assignedBranch);

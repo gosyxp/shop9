@@ -1,12 +1,18 @@
 import { randomBytes, randomUUID, scrypt as scryptCallback } from 'node:crypto';
 import { promisify } from 'node:util';
 import pg from 'pg';
+import { z } from 'zod';
 
 const [operation, emailInput] = process.argv.slice(2);
 const email = emailInput?.trim().toLowerCase();
+const valid = z.email().safeParse(email).success;
+if (operation === 'validate-email') {
+  if (!valid) console.error('Informe um e-mail válido para o administrador.');
+  process.exit(valid ? 0 : 1);
+}
 const password = process.env.TR_CONTROL_LOCAL_ADMIN_PASSWORD;
 const connectionString = process.env.TR_CONTROL_LOCAL_ADMIN_DATABASE_URL;
-if (!['create', 'reset'].includes(operation) || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+if (!['create', 'reset'].includes(operation) || !valid
   || !password || password.length < 14 || !connectionString) {
   console.error('Uso: npm run local:admin -- create|reset email@empresa; configure URL administrativa e senha temporária (14+ caracteres) em variáveis de ambiente.');
   process.exit(1);
@@ -23,6 +29,7 @@ try {
   await client.connect();
   await client.query('begin');
   if (operation === 'create') {
+    await client.query('lock table local_control.users in share row exclusive mode');
     const existing = await client.query('select count(*)::int as count from local_control.users');
     if (existing.rows[0].count !== 0) throw new Error('O administrador inicial já existe. Cadastros seguintes exigem fluxo de gestão de usuários e permissões.');
     const id = randomUUID();
