@@ -29,19 +29,20 @@ export default async function Control({params,searchParams}:Input){
   const entries=supabase.from('financial_entries').select('id,kind,description,amount_cents,paid_cents,source_kind,counterparty,center_id,ledger_id,due_at,created_at',{count:'exact'}).eq('company_id',companyId).eq('branch_id',branchId);
   if(tab==='cobrancas')entries.eq('kind','income').eq('status','open');else entries.neq('status','cancelled').in('source_kind',['manual','recurring']);
   if(q)entries.ilike('description','%'+q.replace(/[\\%_]/g,ch=>'\\'+ch)+'%');
-  const [report,accounts,dimensions,records,tx,slips,attempts]=await Promise.all([
+  const [report,accounts,dimensions,records,tx,slips,closedSlips,attempts]=await Promise.all([
     supabase.rpc('management_month',{...scope,p_month:month+'-01'}),
     supabase.from('financial_accounts').select('id,name,training_bank').eq('company_id',companyId).eq('branch_id',branchId).eq('active',true).eq('kind','bank').order('name'),
     supabase.from('finance_dimensions').select('id,kind,name,code').eq('company_id',companyId).eq('branch_id',branchId).order('code'),
     entries.order('created_at',{ascending:false}).order('id').range(from,from+49),
     tab==='banco'?supabase.rpc('pending_matches',{...scope,p_month:month+'-01'}):null,
-    demo&&tab==='cobrancas'?supabase.from('collection_slips').select('id,entry_id,reference,amount_cents,due_at,status').eq('company_id',companyId).eq('branch_id',branchId).order('created_at',{ascending:false}).limit(250):null,
+    demo&&tab==='cobrancas'?supabase.from('collection_slips').select('id,entry_id,reference,amount_cents,due_at,status').eq('company_id',companyId).eq('branch_id',branchId).eq('status','issued').order('due_at').order('id').limit(251):null,
+    demo&&tab==='cobrancas'?supabase.from('collection_slips').select('id,entry_id,reference,amount_cents,due_at,status').eq('company_id',companyId).eq('branch_id',branchId).neq('status','issued').order('created_at',{ascending:false}).order('id').limit(20):null,
     demo&&tab==='banco'?supabase.from('tender_attempts').select('id,reference,status,amount_cents,method,sale_id,expires_at,installments').eq('company_id',companyId).eq('branch_id',branchId).order('created_at',{ascending:false}).limit(30):null,
   ]);
-  if([report,accounts,dimensions,records,tx,slips,attempts].some(r=>r?.error))throw Error('Os dados de controladoria estão indisponíveis.');
+  if([report,accounts,dimensions,records,tx,slips,closedSlips,attempts].some(r=>r?.error))throw Error('Os dados de controladoria estão indisponíveis.');
   const datedRows=<T extends {due_at:string|null}>(items:T[])=>items.map(row=>({...row,due_at:quoteDateInput(row.due_at)}));
   const data:HubData={companyId,branchId,month,today,demo,tab,asOf:timestamp.valueOf(),accounts:[...(accounts.data??[])].sort((a,b)=>Number(!!b.training_bank)-Number(!!a.training_bank)),dimensions:dimensions.data??[],entries:datedRows(records.data??[]),
-    report:report.data,transactions:tx?.data??[],slips:datedRows(slips?.data??[]),attempts:attempts?.data??[]};
+    report:report.data,transactions:tx?.data??[],slips:datedRows([...(slips?.data??[]),...(closedSlips?.data??[])]),attempts:attempts?.data??[]};
   const base=`/app/${companyId}/${branchId}/finance`,dated=['dre','comissoes','banco'].includes(tab);
   const href=(tab:string,n=1,filter='')=>`${base}/control?${new URLSearchParams({month,tab,page:String(n),q:filter})}`;
   return <main className="tr-control-ledger">

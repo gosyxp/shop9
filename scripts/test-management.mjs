@@ -8,6 +8,8 @@ assert.equal(parsed[0].amount,-154120);
 const ofx='<OFX><STMTTRN><DTPOSTED>20261212110000[-3:BRT]<TRNAMT>-1541.20<FITID>abc1<MEMO>Despesa</STMTTRN></OFX>';
 assert.deepEqual(parseStatement(ofx),parsed);
 for(const bad of [ofx.replace('20261212','20260230'),ofx+ofx,ofx.replace('1541.20','NaN'),'<OFX></OFX>'])assert.throws(()=>parseStatement(bad));
+assert.throws(()=>parseStatement('data;valor;referencia;descricao\n12/12/2026;1;1;A\n12/12/2026;1;ID-1;B'),/referência única/);
+assert.throws(()=>parseStatement(ofx.replace('<OFX>','<OFX><CCACCTFROM><CCACCTFROM>')),/por conta/);
 const candidate={id:'1',day:'2026-12-12',delta_cents:-154120};
 assert.equal(matchCandidates(parsed,[candidate])[0].selected,'1');
 assert.equal(matchCandidates(parsed,[candidate,candidate])[0].selected,'');

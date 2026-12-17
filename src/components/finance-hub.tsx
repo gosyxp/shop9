@@ -224,19 +224,19 @@ function Statement({data:d,run,busy}:Controls){
 }
 function Billing({data:d,run,busy}:Controls){
   const [account,choose]=useState(d.accounts[0]?.id??''),[batch,setBatch]=useState<Slip[]>([]),[error,fail]=useState('');
-  const open=d.slips.filter(s=>s.status==='issued');
+  const issued=d.slips.filter(s=>s.status==='issued'),open=issued.slice(0,250);
   const pending=d.entries.filter(e=>!open.some(s=>s.entry_id===e.id));
   if(!d.demo)return <section className="hub-panel"><h2>Boletos bancários</h2><p>A emissão depende do convênio com o banco e da homologação da carteira. As contas a receber estão disponíveis na tesouraria.</p></section>;
   return <>
     <section className="hub-panel"><div className="hub-head"><h2>Boletos de demonstração</h2><BankAccount data={d} account={account} choose={choose}/></div>
       <p className="hub-note">Treinamento sem cobrança. Escolha uma conta a receber com vencimento. Nenhum dado será enviado ao banco.</p>
-      {pending.map(e=><div className="hub-entry" key={e.id}><div><strong>{e.description} · {money(e.amount_cents-e.paid_cents)}</strong>
+      {issued.length>250?<p role="status">Há mais de 250 cobranças abertas. Liquide ou cancele títulos do lote abaixo para acessar os seguintes e emitir novos boletos.</p>:pending.map(e=><div className="hub-entry" key={e.id}><div><strong>{e.description} · {money(e.amount_cents-e.paid_cents)}</strong>
         <small>{e.counterparty} · {day(e.due_at)}</small></div>
         <button disabled={!e.due_at||busy} onClick={()=>void run({action:'issue',entry:e.id,slip:null,account:null,amount:e.amount_cents-e.paid_cents,key:key()})}>Gerar boleto de teste</button>
       </div>)}
-      {!pending.length&&<Link className="hub-link" href={base(d)+'/finance#bancos'}>Criar conta a receber com vencimento</Link>}
+      {!pending.length&&issued.length<=250&&<Link className="hub-link" href={base(d)+'/finance#bancos'}>Criar conta a receber com vencimento</Link>}
     </section>
-    <section className="hub-panel"><h2>Cobranças abertas · {open.length}</h2>
+    <section className="hub-panel"><h2>Cobranças abertas · {open.length}{issued.length>250?' mais próximas do vencimento':''}</h2>
       {open.map(s=><div key={s.id} className="hub-entry"><div><strong>{money(s.amount_cents)} · {day(s.due_at)}</strong>
         <small>{s.reference}</small></div>
         <a className="hub-link" href={base(d)+'/finance/control/slip/'+s.id}>Baixar PDF</a>

@@ -25,14 +25,14 @@ export function parseStatement(text:string) {
   if(text.length>1048576||/<!DOCTYPE|<!ENTITY|\0/i.test(text))throw Error('Extrato inválido ou maior que 1 MB.');
   const lines:StatementLine[]=[], seen=new Set<string>();
   function add(day:string,amount:string,raw:string,memo:string) {
-    const id=clean(raw);
-    if(!id||id.length>115||/[\u0000-\u001f]/.test(id)||seen.has(id))throw Error('Cada movimento precisa de uma referência única no arquivo.');
+    const key=clean(raw),id=key.length<4?'ID-'+key:key;
+    if(!key||id.length>115||/[\u0000-\u001f]/.test(id)||seen.has(id))throw Error('Cada movimento precisa de uma referência única no arquivo.');
     seen.add(id);
-    lines.push({date:parseDate(day),amount:parseAmount(amount),reference:id.length<4?'ID-'+id:id,description:clean(memo).slice(0,160)});
+    lines.push({date:parseDate(day),amount:parseAmount(amount),reference:id,description:clean(memo).slice(0,160)});
     if(lines.length>250)throw Error('Importe até 250 movimentos por arquivo.');
   }
   if(/<OFX\s*>/i.test(text)) {
-    if((text.match(/<BANKACCTFROM>/gi)??[]).length>1)throw Error('Separe o arquivo por conta bancária.');
+    if((text.match(/<(?:BANK|CC)ACCTFROM\s*>/gi)??[]).length>1||(text.match(/<OFX\s*>/gi)??[]).length>1)throw Error('Separe o arquivo por conta bancária.');
     const blocks=text.split(/<STMTTRN\s*>/i).slice(1);
     for(const block of blocks){
       const entry=block.split(/<\/STMTTRN\s*>/i)[0];
