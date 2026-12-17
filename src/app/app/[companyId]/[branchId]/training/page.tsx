@@ -44,7 +44,7 @@ export default async function TrainingPage({params}:{params:Promise<{companyId:s
       ['Criar receita recorrente','Em Contas recorrentes, registre uma receita mensal e gere os títulos do período desejado.','/finance#recorrencias','recurring','Regras de receita'],
     ]},
     {name:'Loja virtual e expedição',icon:Truck,steps:[
-      ['Importar um pedido','Use o pedido de exemplo, selecione o cliente e importe. Confira o valor dos produtos, o frete e o prazo.','/orders/channels','orders','Pedidos externos importados'],
+      ['Importar um pedido','Monte um carrinho na vitrine ou use o pedido de exemplo. Selecione o cliente e confira o valor dos produtos, o frete e o prazo antes de importar.','/orders/channels','orders','Pedidos externos importados'],
       ['Entregar o pedido','Cadastre uma transportadora. No pedido, confirme a separação, informe volumes, pesos e rastreio. Despache e confirme a entrega.','/orders','delivery','Pedidos entregues'],
     ]},
   ];

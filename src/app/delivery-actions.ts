@@ -48,6 +48,7 @@ export async function importChannelOrder(company:string,branch:string,customer:s
   if(response.error){
     const reason=response.error.message;
     if(reason.includes('mismatch'))return {error:'Esse número do canal já existe com conteúdo ou cliente diferente.'};
+    if(reason.includes('stock or subtotal'))return {error:'A quantidade supera o estoque atual ou o item ficou abaixo de um centavo. Confira o catálogo da filial.'};
     if(reason.includes('unknown SKU'))return {error:'SKU ausente, inativo ou sem preço nesta filial.'};
     if(reason.includes('price changed'))return {error:'O preço informado difere do catálogo ou a quantidade não é válida para a unidade.'};
     if(reason.includes('delivery date'))return {error:'Escolha uma entrega de hoje até os próximos dois anos.'};

@@ -1,5 +1,6 @@
 import {strict as assert} from 'node:assert';
 import {randomUUID as uuid} from 'node:crypto';
+import {catalogLine,orderAmount,parseChannelOrder} from '../src/lib/channel-order.ts';
 import {testDatabase} from './synthetic-db.mjs';
 import {prepareDemoProfile} from '../src/lib/demo-profile.ts';
 
@@ -15,6 +16,16 @@ try{
   await assert.rejects(order(),/unavailable/);
   await db.exec('reset role');await prepareDemoProfile(db);await db.exec('set role authenticated');
   const before=(await catalog()).find(i=>i.sku==='R26-TEST');
+  assert.equal(catalogLine(before,'1,5'),null);
+  assert.equal(catalogLine(before,String(before.stock+1)),null);
+  assert.equal(catalogLine({...before,active:false},'1'),null);
+  for(const bad of ['-1','0','0.00101','1e2','9999999'])assert.equal(catalogLine({...before,unit:'KG'},bad),null);
+  const weighed=catalogLine({...before,stock:2,unit:'KG',price:750},'0,290');
+  assert.deepEqual(weighed,{sku:'R26-TEST',price:750,quantity:0.29});
+  assert.equal(orderAmount([weighed],890),1108);
+  assert.deepEqual(parseChannelOrder(JSON.stringify(body)),body);
+  assert.throws(()=>parseChannelOrder(JSON.stringify({...body,items:[{sku:'small',price:1,quantity:.01}]})));
+  assert.equal(orderAmount([{price:99999999999,quantity:999999}],0),null);
   assert.equal(before.price,980);assert.ok(!('acquisition_cost_cents' in before));
   const count=async()=>one("select count(*) n from financial_entries where branch_id=$1",[br]);
   const prior=await count();
@@ -23,6 +34,7 @@ try{
   await assert.rejects(order({...body,reference:'B-1',items:[{sku:'NONE',quantity:1,price:980}]}),/unknown SKU/);
   await assert.rejects(order({...body,reference:'B-2',items:[{sku:'R26-TEST',quantity:1,price:1}]}),/price changed/);
   await assert.rejects(order({...body,reference:'B-3',items:[...body.items,...body.items]}),/repeated SKU/);
+  await assert.rejects(order({...body,reference:'B-4',items:[{sku:'R26-TEST',quantity:before.stock+1,price:980}]}),/stock or subtotal/);
   const detail=async()=>(await one("select commercial_document_detail($1,$2,$3,'order') d",[co,br,id])).d;
   const first=await detail();
   assert.equal(first.status,'pending');assert.equal(first.total_cents,2835);

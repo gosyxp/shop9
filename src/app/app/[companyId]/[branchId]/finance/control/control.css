@@ -86,3 +86,11 @@
 .tr-control-ledger .hub-panel>*{min-width:0}
 .tr-control-ledger .hub-tabs{align-items:stretch}
 @media (max-width:370px){.tr-control-ledger .hub-tabs a{flex-direction:column;align-items:start}}
+
+.tr-control-ledger .tr-store-item{min-width:0;border:1px solid var(--line);border-radius:.9rem;display:flex;flex-direction:column;gap:.65rem;padding:.9rem;overflow-wrap:anywhere}
+.tr-control-ledger .tr-store-item :is(img,.tr-store-icon){width:100%;height:8rem;object-fit:cover;border-radius:.6rem;background:#0e1d34}
+.tr-control-ledger .tr-store-icon{display:grid;place-items:center;color:#b2d9ff}
+.tr-control-ledger .tr-store-item small{display:block;margin-top:.15rem}
+.tr-control-ledger .tr-store button{display:inline-flex;gap:.5rem;align-items:center;justify-content:center}
+.tr-control-ledger .tr-store .hub-entry input{width:10rem}
+.tr-control-ledger .tr-store .hub-entry input[aria-invalid=true]{border:2px solid var(--bad)}

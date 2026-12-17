@@ -142,6 +142,11 @@ begin
     qty:=(i->>'quantity')::numeric;
     if qty is null or qty<=0 or qty>999999 or qty<>round(qty,4) or (prod.unit='UN' and qty<>trunc(qty))
       or (i->>'price')::bigint is distinct from prod.sale_price_cents then raise exception 'channel quantity or price changed';end if;
+    -- This is an availability check, never a reservation. Conversion to sale
+    -- still checks stock atomically, including concurrent orders at the till.
+    if round(qty*prod.sale_price_cents)<1 or qty>coalesce((select sum(b.quantity) from public.stock_balances b
+      where b.product_id=prod.id and b.company_id=p_company_id and b.branch_id=p_branch_id),0)
+      then raise exception 'channel stock or subtotal unavailable';end if;
     if exists(select from jsonb_array_elements(items) x where (x->>'product_id')::uuid=prod.id)
       then raise exception 'repeated SKU';end if;
     items:=items||jsonb_build_array(jsonb_build_object('product_id',prod.id,'quantity',qty,'discount_cents',0));

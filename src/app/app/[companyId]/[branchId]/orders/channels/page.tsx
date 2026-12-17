@@ -36,7 +36,7 @@ export default async function Channels({params}:{params:Promise<{companyId:strin
   return <main className="tr-control-ledger">
     <header><div><Link href={base} className="hub-link">Pedidos</Link><h1>Loja virtual e entregas</h1>
       <p>Catálogo, pedidos e acompanhamento das saídas da filial.</p></div>
-      <Link className="hub-link" href={base+'/new'}>Novo pedido →</Link></header>
+      <Link className="hub-link" href={base+'/new'}>Novo pedido</Link></header>
     <section className="hub-panel">
       <div className="hub-head"><h2>Exportar catálogo e saldos</h2><div className="hub-row">
         <a href={base+'/channels/catalog?format=json'} className="hub-link">Baixar JSON</a>
