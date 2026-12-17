@@ -116,12 +116,7 @@ function Refresh-Status {
   $backup = 'não encontrado no destino configurado'
   if ($latest) {
     try {
-      $record = Get-Content -LiteralPath $latest.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
-      $when = ([DateTimeOffset]$record.createdUtc).ToLocalTime().ToString('dd/MM/yyyy HH:mm')
-      $state = if (-not (Test-Path -LiteralPath (Join-Path $BackupDir $record.archive) -PathType Leaf)) {
-        'arquivo ausente'
-      } elseif ($record.restoreVerified -eq $true) { 'restauração verificada' } else { 'restauração pendente' }
-      $backup = "$when ($state)"
+      $backup = & (Join-Path $PSScriptRoot 'backup-status.ps1') -ManifestPath $latest.FullName
     } catch { $backup = 'manifesto inválido' }
   }
   $lanConfig = Join-Path $root 'lan.json'

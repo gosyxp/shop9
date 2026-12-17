@@ -9,7 +9,7 @@ $verify = Join-Path $PSScriptRoot 'verify-server-package.ps1'
 $installer = Get-Content -LiteralPath (Join-Path $repo 'installer\server-alpha.nsi') -Raw -Encoding UTF8
 if ($installer -match '(?im)^\s*RMDir\s+/r' -or $installer -notmatch 'remove-server-files.ps1') { throw 'Unsafe installer cleanup.' }
 
-foreach ($name in @('server-manager.ps1','setup-server-first-run.ps1','backup-native.ps1','verify-native-backup.ps1',
+foreach ($name in @('server-manager.ps1','setup-server-first-run.ps1','backup-native.ps1','backup-status.ps1','verify-native-backup.ps1',
                      'remove-server-files.ps1','verify-server-package.ps1','package-server-windows.ps1')) {
   $tokens = $null
   $errors = $null
@@ -30,7 +30,8 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'remove-server-files.ps1') -Dest
 $names = @('package-manifest.json','runtime/node.exe','postgres/bin/postgres.exe',
            'postgres/bin/pg_dump.exe','postgres/bin/pg_restore.exe','service/TRControlApp.exe',
            'app/server.js','app/node_modules/pg/package.json','app/scripts/init-local-db.mjs',
-           'app/scripts/local-staff.mjs','app/node_modules/zod/package.json',
+           'app/scripts/local-admin.mjs','app/scripts/local-staff.mjs','app/node_modules/zod/package.json',
+           'app/scripts/server-manager.ps1','app/scripts/backup-native.ps1','app/scripts/backup-status.ps1',
            'app/scripts/backup-snapshot.mjs','app/scripts/backup-metrics.sql','app/scripts/verify-native-backup.ps1',
            'app/scripts/Fiscal-Validate-Xml.ps1','app/assets/fiscal-schemas/010i-v1.02/PL_010i_v1.02.zip',
            'app/docs/operacao-windows.md','app/[id]/page.js')
@@ -73,4 +74,21 @@ Assert-Rejected { & $restore -Archive $archive -TargetInstanceRoot $root } 'snap
 Assert-Rejected { & $restore -Archive $archive -TargetInstanceRoot $root } 'porta'
 [IO.File]::WriteAllText($manifest,'{"sourcePort":55432,"sourceCluster":"1","metricsVersion":1,"snapshotMetrics":"0|0"}')
 Assert-Rejected { & $restore -Archive $archive -TargetInstanceRoot $root } 'checksum'
-Write-Output "PowerShell $($PSVersionTable.PSVersion): package integrity, selective cleanup and restore guards OK. Synthetic files in $root."
+$status = Join-Path $PSScriptRoot 'backup-status.ps1'
+$record = [pscustomobject]@{
+  createdUtc='2026-12-01T08:00:00Z';archive='tr-control-test.dump';bytes=6
+  sha256=(Get-FileHash -LiteralPath $archive).Hash;metricsVersion=1;snapshotMetrics='1|2|3'
+  restoreVerified=$true;verifiedUtc='2026-12-01T09:00:00Z';metrics='1|2|3'
+}
+$record | ConvertTo-Json | Set-Content -LiteralPath $manifest -Encoding UTF8
+if ((& $status $manifest) -notlike '*verificada*') { throw 'Valid restore was not recognized.' }
+[IO.File]::WriteAllText($archive,'tamper')
+if ((& $status $manifest) -notlike '*alterado*') { throw 'Same-size change was not detected.' }
+[IO.File]::WriteAllText($archive,'sample')
+$record.metrics = '1|2|4'
+$record | ConvertTo-Json | Set-Content -LiteralPath $manifest -Encoding UTF8
+if ((& $status $manifest) -notlike '*pendente*') { throw 'Invalid metrics were accepted.' }
+$record.archive = '../tr-control-test.dump'
+$record | ConvertTo-Json | Set-Content -LiteralPath $manifest -Encoding UTF8
+Assert-Rejected { & $status $manifest } 'Manifesto'
+Write-Output "PowerShell $($PSVersionTable.PSVersion): package integrity, selective cleanup, backup status and restore guards OK. Synthetic files in $root."

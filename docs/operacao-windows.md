@@ -105,7 +105,7 @@ A reconexão do Terminal não garante vendas sem acesso ao servidor. Ao terminar
 
 Defina responsável, frequência, prazo de retenção e tempo máximo de recuperação antes de iniciar a operação. Mantenha outra cópia protegida fora do servidor. Trate os arquivos como dados confidenciais. O dump inclui o banco. Para recuperar a instalação inteira também será preciso reprovisionar a aplicação, contas e configuração de rede.
 
-O backup abaixo usa o mesmo snapshot PostgreSQL para calcular os indicadores e executar pg_dump. Conserve o par .dump e .json. O status inicial indica restauração pendente.
+O backup abaixo usa o mesmo snapshot PostgreSQL para calcular os indicadores e executar pg_dump. Conserve o par .dump e .json. O status inicial indica restauração pendente. Ao abrir o Server Manager ou atualizar o estado, o painel confere o tamanho e o SHA-256 do último arquivo e compara as métricas registradas na restauração. A leitura de um arquivo grande pode demorar. Se o painel indicar alteração, preserve o par para diagnóstico e verifique outra cópia em uma instância independente.
 
 ```powershell
 $server = 'C:\Program Files\TR Design\TR Control\Server'
