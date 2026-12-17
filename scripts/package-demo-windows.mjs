@@ -1,11 +1,10 @@
-import { access, copyFile, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { copyStandalone, copyTree } from './copy-standalone.mjs';
+import { prepareDemoApp } from './prepare-demo-app.mjs';
 
 const repo = resolve(import.meta.dirname, '..');
 const build = join(repo, '.next-package');
-const standalone = join(build, 'standalone');
 const out = resolve(process.argv[2] || join(repo, 'dist', 'TR-Control-Demo-Portable'));
 const app = join(out, 'app');
 const runtime = join(out, 'runtime');
@@ -17,17 +16,7 @@ if ((await readdir(repo)).some(file => /^\.env(?:\.|$)/i.test(file) && !file.end
     Object.keys(process.env).some(name => /^NEXT_PUBLIC_SUPABASE/i.test(name) && process.env[name])) {
   throw new Error('Use uma cópia limpa sem .env ou configuração de Supabase e refaça o build.');
 }
-const pgLite = join('node_modules', '@electric-sql', 'pglite');
-const buildId = (await readFile(join(build, 'BUILD_ID'), 'utf8')).trim();
-if (!buildId || (await readFile(join(standalone, '.next-package', 'BUILD_ID'), 'utf8')).trim() !== buildId) {
-  throw new Error('O standalone não corresponde ao build concluído.');
-}
-const migrations = (await readdir(join(repo, 'supabase', 'migrations'))).filter(name => name.endsWith('.sql')).sort();
-if (!migrations.length) throw new Error('Migrações ausentes.');
-const scripts = ['Fiscal-Validate-Xml.ps1', 'Fiscal-Parse-Dfe-Response.ps1', 'Fiscal-Test-Certificate.ps1',
-  'Fiscal-Verify-NFe-Signature.ps1', 'Parse-NFe-Xml.ps1'];
-for (const path of [join(standalone, 'server.js'), join(build, 'static'), join(repo, 'public', 'demo-products'),
-  join(repo, pgLite, 'dist', 'pglite.wasm'), join(repo, pgLite, 'dist', 'pgcrypto.tar.gz')]) await access(path);
+const { buildId, migrations, copyTo } = await prepareDemoApp(repo, '.next-package');
 
 // Reserve a new directory exclusively. Never update or merge a previous demonstration.
 await mkdir(dirname(out), { recursive: true });
@@ -39,14 +28,7 @@ for (const license of ['LICENSE', 'LICENSE.txt']) {
   try { await copyFile(join(dirname(process.execPath), license), join(runtime, 'NODE-LICENSE.txt')); break; }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
-await copyStandalone(standalone, app, '.next-package');
-await copyTree(join(build, 'static'), join(app, '.next-package', 'static'));
-for (const name of ['public', 'assets/fiscal-schemas', pgLite]) await copyTree(join(repo, name), join(app, name));
-const sql = join(app, 'supabase', 'migrations');
-await mkdir(sql, { recursive: true });
-for (const name of migrations) await copyFile(join(repo, 'supabase', 'migrations', name), join(sql, name));
-await mkdir(join(app, 'scripts'), { recursive: true });
-for (const name of scripts) await copyFile(join(repo, 'scripts', name), join(app, 'scripts', name));
+await copyTo(app);
 
 // Keep the local license notices next to dependencies traced by Next.
 for (const item of await readdir(join(app, 'node_modules'), { recursive: true, withFileTypes: true })) {
