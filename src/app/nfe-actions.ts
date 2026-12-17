@@ -127,3 +127,19 @@ export async function confirmNfeImport(_previous:NfeState,form:FormData):Promise
   revalidatePath(`${base}/nfe-imports`);revalidatePath(`${base}/stock`);revalidatePath(`${base}/finance`);revalidatePath(`${base}/products`);
   return {id:v.import_id,success:true};
 }
+
+export async function stageInboxDocument(_prev:NfeState,form:FormData):Promise<NfeState>{
+  const parsed=scope.extend({doc:z.uuid()}).safeParse(Object.fromEntries(form));
+  if(!demoEnabled()||!parsed.success)return {error:'Documento de ensaio indisponível.'};
+  const {company_id:companyId,branch_id:branchId,doc}=parsed.data;
+  const {supabase,membership}=await getScope(companyId,branchId);
+  if(!manager(membership.role))return {error:'Acesso restrito à gestão.'};
+  const {data,error}=await supabase.from('fiscal_dfe_inbox').select('xml_content,sha256').eq('company_id',companyId).eq('branch_id',branchId)
+    .eq('id',doc).eq('availability','xml_available').eq('source','controlled_fixture').eq('environment','synthetic').maybeSingle();
+  if(error||!data)return {error:'XML de ensaio indisponível.'};
+  const bytes=new TextEncoder().encode(data.xml_content);
+  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+  if(sha!==data.sha256)return {error:'O conteúdo do documento foi alterado. Confira a origem do arquivo.'};
+  form.set('file',new File([bytes],'exercicio.xml',{type:'application/xml'}));
+  return stageNfeImport({},form);
+}

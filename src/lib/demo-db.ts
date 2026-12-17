@@ -1,6 +1,6 @@
 import { databaseApi } from '@/lib/database-api';
 import 'server-only';
-import { prepareDemoProfile } from './demo-profile';
+import { prepareDemoProfile,prepareTrainingInbox } from './demo-profile';
 import { readFile, readdir, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -320,6 +320,7 @@ async function initialize(){
     await seedFinalCatalog(db);
   }
   await prepareDemoProfile(db);
+  await prepareTrainingInbox(db);
   await db.exec('checkpoint');
   return db;
   }catch(error){releaseLock();throw error;}

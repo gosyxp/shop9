@@ -159,7 +159,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
       { label:'Compras', href:`${base}/purchases`, icon:ShoppingCart, enabled:canManage },
       { label:'Leitor de NF-e', href:`${base}/nfe-imports`, icon:FileText, enabled:canManage },
       { label:'Documentos fiscais', href:`${base}/fiscal`, icon:FileText, enabled:canManage },
-      { label:'Certificados', href:`${base}/fiscal/certificates`, icon:KeyRound, enabled:canManage },
+      { label:'Certificados', href:`${base}/fiscal/certificates`, icon:KeyRound, enabled:canManage&&!demo },
       { label:'Relatórios', href:`${base}/reports`, icon:LayoutDashboard, enabled:canManage },
       { label:'Identidade da empresa', href:`${base}/identity`, icon:Building2, enabled:['owner','admin'].includes(roleKey) },
     ];
