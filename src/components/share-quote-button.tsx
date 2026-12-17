@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { MessageCircle, Share2 } from 'lucide-react';
+import { Copy,MessageCircle, Share2 } from 'lucide-react';
 
-type Props={message:string;pdfUrl:string;number:string};
+type Props={message:string;pdfUrl:string;number:string;kind?:'orcamento'|'pedido'|'venda'|'boleto'};
 
-export function ShareQuoteButton({message,pdfUrl,number}:Props){
+export function ShareQuoteButton({message,pdfUrl,number,kind='orcamento'}:Props){
+  const title={orcamento:'Orçamento',pedido:'Pedido',venda:'Comprovante',boleto:'Boleto de treinamento'}[kind];
+  const [manual,reveal]=useState(false);
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState('');
   const [prepared,setPrepared]=useState<File|null>(null);
@@ -26,7 +28,7 @@ export function ShareQuoteButton({message,pdfUrl,number}:Props){
           setNotice('Não foi possível gerar o PDF. Abra a visualização para conferir.');
           return;
         }
-        file=new File([await response.blob()],`orcamento-${number}.pdf`,{type:'application/pdf'});
+        file=new File([await response.blob()],`${kind}-${number}.pdf`,{type:'application/pdf'});
       }
       if(!navigator.canShare({files:[file]})){fallback();return;}
       // A slow PDF render can outlive the browser's transient user activation.
@@ -36,7 +38,7 @@ export function ShareQuoteButton({message,pdfUrl,number}:Props){
         return;
       }
       setPrepared(null);
-      await navigator.share({files:[file],title:`Orçamento #${number}`});
+      await navigator.share({files:[file],title:`${title} #${number}`});
     }catch(error){
       if(!(error instanceof DOMException&&error.name==='AbortError')){
         setNotice('Não foi possível compartilhar. Baixe o PDF e anexe à conversa.');
@@ -50,7 +52,12 @@ export function ShareQuoteButton({message,pdfUrl,number}:Props){
     <button type="button" className="quote-share-button" onClick={()=>{
       const url=`https://wa.me/?text=${encodeURIComponent(message)}`;
       window.open(url,'_blank','noopener,noreferrer');
-    }}><MessageCircle size={17}/> Enviar resumo no WhatsApp</button>
+    }}><MessageCircle size={17}/> Abrir WhatsApp</button>
+    <button type="button" className="quote-share-button" onClick={async()=>{
+      try{await navigator.clipboard.writeText(message);setNotice('Resumo copiado.');reveal(false)}
+      catch{reveal(true);setNotice('Selecione e copie o texto do resumo.')}
+    }}><Copy size={17}/> Copiar resumo</button>
+    {manual&&<textarea readOnly rows={5} className="min-w-0 w-full rounded-lg border p-3" value={message} aria-label="Resumo para copiar" onFocus={e=>e.currentTarget.select()}/>}
     {notice&&<small role="status" className="max-w-xs">{notice}</small>}
   </>;
 }

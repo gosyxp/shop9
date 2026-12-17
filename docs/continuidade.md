@@ -1,5 +1,7 @@
 # TR Control | Continuidade de desenvolvimento
 
+> Este histórico descreve a versão anterior. Para o escopo posterior à base 063, consulte [Operação em demonstração](operacao-demonstracao.md).
+
 **17/12/2026 · Versão para homologação.** A referência é o código do repositório em `f3f45de` e a lista de 34 tarefas derivada do relatório da TR Design. O funcionamento em produção ainda precisa de comprovação no ambiente da loja.
 
 O pacote Portable abre com dados sintéticos. Para testar com um banco comercial, use uma instalação isolada do servidor e uma cópia de dados autorizada para teste. O comprovante comercial não substitui uma nota fiscal.

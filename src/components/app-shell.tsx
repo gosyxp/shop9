@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Boxes, Building2, ChevronDown, CircleDollarSign, Clock3, Command, FileText, KeyRound, LayoutDashboard, LogOut, Menu, Package, Plus, Search, ShoppingCart, Users, Wifi, WifiOff, X } from 'lucide-react';
+import { BarChart3, Boxes, Building2, ChevronDown, CircleDollarSign, Clock3, Command, FileText, KeyRound, LayoutDashboard, LogOut, Menu, Package, Plus, Search, ShoppingCart, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { Brand } from '@/components/brand';
 import { ThemeSelect } from '@/components/theme-select';
 import { AccessibilityPanel } from '@/components/accessibility-panel';
@@ -21,8 +21,8 @@ const areaLabels: Record<OperationalArea,string> = { owner:'Proprietário', sell
 const areaRoutes: Record<OperationalArea,string[]> = {
   owner: [],
   seller: ['commercial','pos','pos/mobile','quotes','orders','customers','products'],
-  stock: ['products','products/labels','stock','stock/inventory','stock/movements','purchases','nfe-imports'],
-  finance: ['finance','reports'],
+  stock: ['products','products/catalog','products/labels','stock','stock/inventory','stock/movements','purchases','purchases/coverage','nfe-imports'],
+  finance: ['finance','finance/control','reports'],
   cash: ['pos','pos/mobile','commercial','products'],
 };
 const groups: { title: string; items: Item[] }[] = [
@@ -37,9 +37,9 @@ const groups: { title: string; items: Item[] }[] = [
     {label:'Movimentações',slug:'stock/movements'}, {label:'Inventário',slug:'stock/inventory'},
     {label:'Transferências',slug:'stock/transfers'}, {label:'Etiquetas',slug:'products/labels'},
   ] },
-  { title: 'Compras', items: [{label:'Compras e abastecimento',slug:'purchases'}, {label:'Importação de notas fiscais',slug:'nfe-imports'}] },
+  { title: 'Compras', items: [{label:'Compras e abastecimento',slug:'purchases'}, {label:'Planejar reposição',slug:'purchases/coverage'}, {label:'Leitor de notas fiscais',slug:'nfe-imports'}] },
   { title: 'Gestão', items: [
-    {label:'Financeiro',slug:'finance',icon:CircleDollarSign}, {label:'Vendedores',slug:'salespeople',icon:Users},
+    {label:'Financeiro',slug:'finance',icon:CircleDollarSign}, {label:'Controladoria',slug:'finance/control'}, {label:'Vendedores',slug:'salespeople',icon:Users},
     {label:'Relatórios',slug:'reports'}, {label:'Documentos fiscais',slug:'fiscal'},
   ] },
 ];
@@ -116,7 +116,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
   const setAccess=(next:AccessibilityPreference)=>{setAccessibility(next);saveAccessibilityPreference(email,next);};
   const changeArea=(next:OperationalArea)=>{setArea(next);try{window.localStorage.setItem(`tr-control-area:${email}`,next);}catch{/* Session preference remains active. */}const home:Record<OperationalArea,string>={owner:base,seller:`${base}/commercial`,stock:`${base}/stock`,finance:`${base}/finance`,cash:`${base}/pos`};router.push(home[next]);};
   const searchTargets=[
-    ...(canManage?[{label:'Dashboard',href:base},{label:'Nova despesa',href:`${base}/finance#nova-despesa`},{label:'Pesquisar despesas',href:`${base}/finance#pesquisa-despesas`},{label:'Contas a pagar',href:`${base}/finance#contas`},{label:'Contas a receber',href:`${base}/finance#contas`},{label:'Financeiro',href:`${base}/finance`},{label:'Estoque',href:`${base}/stock`},{label:'Estoque baixo',href:`${base}/stock#reposicao`},{label:'Novo produto',href:`${base}/products/new`},{label:'Importar NF-e',href:`${base}/nfe-imports`},{label:'Compras',href:`${base}/purchases`},{label:'Relatórios',href:`${base}/reports`}]:[]),
+    ...(canManage?[{label:'Dashboard',href:base},{label:'Nova despesa',href:`${base}/finance#nova-despesa`},{label:'Pesquisar despesas',href:`${base}/finance#pesquisa-despesas`},{label:'Contas a pagar',href:`${base}/finance#contas`},{label:'Contas a receber',href:`${base}/finance#contas`},{label:'Financeiro',href:`${base}/finance`},{label:'Estoque',href:`${base}/stock`},{label:'Estoque baixo',href:`${base}/stock#reposicao`},{label:'Novo produto',href:`${base}/products/new`},{label:'Leitor de NF-e',href:`${base}/nfe-imports`},{label:'Compras',href:`${base}/purchases`},{label:'Relatórios',href:`${base}/reports`}]:[]),
     ...(canSell?[{label:'Nova venda',href:`${base}/pos`},{label:'Novo orçamento',href:`${base}/quotes`},{label:'Novo pedido',href:`${base}/orders/new`},{label:'Clientes',href:`${base}/commercial#clientes`},{label:'Minhas vendas',href:`${base}/commercial#atendimentos`},{label:'Produtos',href:`${base}/products`}]:[{label:'Produtos',href:`${base}/products`}]),
   ];
   const submitSearch=(value:string)=>{const href=resolveOperationalSearch(value,{base,canManage,canSell,targets:searchTargets});if(href)router.push(href);};
@@ -124,6 +124,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
   const quickActions = [
     ...(canSell?[{ label: 'Nova venda', href: `${base}/pos` }]:[]),
     ...(canManage?[
+    ...(demo?[{label:'Roteiro de testes',href:`${base}/training`}]:[]),
     { label: 'Novo produto', href: `${base}/products/new` },
     { label: 'Movimentar estoque', href: `${base}/stock/movements` },
     { label: 'Abrir inventário', href: `${base}/stock/inventory` },
@@ -133,7 +134,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
     ]:[]),
   ];
   const navigationGroups = groups.map(group => ({
-    ...group, items: group.items.filter(({slug}) =>
+    ...group, items: [...group.items,...(demo&&canManage&&group.title===`Visão geral`?[{label:`Roteiro de testes`,slug:`training`,icon:FileText}]:[])].filter(({slug}) =>
       canManage || slug === 'products' || (canSell && ['commercial','pos','orders','quotes'].includes(slug))),
   })).filter(group => group.items.length > 0);
   const navigation = <><div className="flex items-center justify-between px-3"><Brand href={base} light /><button type="button" onClick={() => { setCollapsed(!collapsed); setMobileOpen(false); }} aria-label="Recolher menu" className="rounded-lg p-2 text-[#b2c4dc] hover:bg-white/10"><Menu size={19} /></button></div>
@@ -143,27 +144,32 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
   if (premiumScreen && appearance !== 'legacy') {
     const premiumItems = [
       { label:'Dashboard', href:base, icon:LayoutDashboard, enabled:canManage },
+      { label:'Roteiro de testes', href:`${base}/training`, icon:FileText, enabled:canManage&&demo },
       { label:'Central do vendedor', href:`${base}/commercial`, icon:Users, enabled:canSell },
       { label:'Frente de caixa', href:`${base}/pos`, icon:ShoppingCart, enabled:canSell },
       { label:'PDV Móvel', href:`${base}/pos/mobile`, icon:ShoppingCart, enabled:canSell },
       { label:'Orçamentos', href:`${base}/quotes`, icon:FileText, enabled:canSell },
       { label:'Pedidos', href:`${base}/orders`, icon:FileText, enabled:canSell },
+      { label:'Loja virtual e entregas', href:`${base}/orders/channels`, icon:ShoppingCart, enabled:canManage },
       { label:'Vendedores', href:`${base}/salespeople`, icon:Users, enabled:canManage },
       { label:'Clientes', href:`${base}/customers`, icon:Users, enabled:canManage },
       { label:'Produtos', href:`${base}/products`, icon:Package, enabled:true },
+      { label:'Grade e preços', href:`${base}/products/catalog`, icon:Boxes, enabled:canManage },
       { label:'Etiquetas', href:`${base}/products/labels`, icon:Package, enabled:canManage },
       { label:'Inventário', href:`${base}/stock/inventory`, icon:Boxes, enabled:canManage },
       { label:'Estoque', href:`${base}/stock`, icon:Boxes, enabled:canManage },
       { label:'Financeiro', href:`${base}/finance`, icon:CircleDollarSign, enabled:canManage },
+      { label:'Controladoria', href:`${base}/finance/control`, icon:BarChart3, enabled:canManage },
       { label:'Compras', href:`${base}/purchases`, icon:ShoppingCart, enabled:canManage },
-      { label:'Importar NF-e', href:`${base}/nfe-imports`, icon:FileText, enabled:canManage },
+      { label:'Planejar reposição', href:`${base}/purchases/coverage`, icon:Boxes, enabled:canManage },
+      { label:'Leitor de NF-e', href:`${base}/nfe-imports`, icon:FileText, enabled:canManage },
       { label:'Documentos fiscais', href:`${base}/fiscal`, icon:FileText, enabled:canManage },
-      { label:'Certificados', href:`${base}/fiscal/certificates`, icon:KeyRound, enabled:canManage },
+      { label:'Certificados', href:`${base}/fiscal/certificates`, icon:KeyRound, enabled:canManage&&!demo },
       { label:'Relatórios', href:`${base}/reports`, icon:LayoutDashboard, enabled:canManage },
       { label:'Identidade da empresa', href:`${base}/identity`, icon:Building2, enabled:['owner','admin'].includes(roleKey) },
     ];
     const availableAreas=(canManage?Object.keys(areaLabels):canSell?['seller','cash']:[]) as OperationalArea[];
-    const visibleItems=premiumItems.filter(item=>item.enabled&&(area==='owner'||areaRoutes[area].some(route=>item.href===`${base}/${route}`)));
+    const visibleItems=premiumItems.filter(item=>item.enabled&&(area==='owner'||(demo&&item.href===`${base}/training`)||areaRoutes[area].some(route=>item.href===`${base}/${route}`)));
     const selected = visibleItems.filter(item=>item.href===path || (item.href!==base && path.startsWith(item.href+'/')))
       .sort((a,b)=>b.href.length-a.href.length)[0]?.href;
     const side = <><div className="tr-premium-brand"><Brand href={base} light /><span>Gestão Comercial</span></div>{availableAreas.length>0&&<label className="tr-premium-area">Ambiente<select value={area} onChange={event=>changeArea(event.target.value as OperationalArea)}>{availableAreas.map(option=><option key={option} value={option}>{areaLabels[option]}</option>)}</select></label>}<nav aria-label={`Módulos do ambiente ${areaLabels[area]}`}>{visibleItems.map((item,index)=><Link key={item.label} href={item.href} onClick={()=>setMobileOpen(false)} className={`${selected===item.href?'active':''} ${index===0?'section-start':''}`} aria-current={selected===item.href?'page':undefined}><item.icon size={19}/>{item.label}</Link>)}</nav><div className="tr-premium-side-status"><span className={serverConnected===false?'bad':'good'}>● {local?serverConnected===false?'Servidor indisponível':serverConnected===null?'Verificando servidor':'Servidor local ativo':'Sessão ativa'}</span><small>{synthetic?'Dados sintéticos · demonstração':local?'Operação local':'Ambiente conectado'}</small></div></>;

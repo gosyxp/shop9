@@ -1,0 +1,17 @@
+
+.tr-training .training-meter{flex:1 1 17rem;display:grid;gap:.65rem;max-width:23rem}
+.tr-training progress{width:100%;height:.85rem;accent-color:#109567}
+.tr-training .hub-entry{padding:1.2rem 0;gap:1.5rem}
+.tr-training .hub-entry:last-child{border-bottom:0;padding-bottom:0}
+.tr-training .hub-entry:first-child{padding-top:.4rem}
+.tr-training .hub-entry p{margin:.45rem 0;line-height:1.52}
+.tr-training h2,.tr-training h3,.tr-training .training-anchor{display:flex;gap:.6rem;align-items:center;font-weight:700}
+.tr-training h2,.tr-training .training-anchor{color:var(--action)}
+.tr-training svg{flex-shrink:0}
+.tr-training .training-anchor,.tr-training .training-open{border-radius:.7rem;border:1px solid var(--line);padding:.7rem .95rem}
+.tr-training .training-open{color:#fff!important;background:#075fc8;border-color:#075fc8}
+.tr-training section{scroll-margin-block-start:6rem}
+@media(max-width:600px){
+  .tr-training .hub-entry{gap:.9rem}
+  .tr-training .training-open{flex:1 1 100%;text-align:center}
+}
