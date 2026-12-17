@@ -43,6 +43,8 @@ O último comando requer NSIS. O empacotador também aceita `-VerifiedRuntimePac
 
 Para montar o Terminal em separado, execute `npm.cmd ci --prefix terminal`, `npm.cmd test --prefix terminal` e `npm.cmd run dist:win --prefix terminal`. Confira os instaladores e a assinatura antes de distribuir. Faça o primeiro ensaio em Windows limpo.
 
+O Terminal usa NSIS e gera instaladores sem publicar artefatos automaticamente. O arquivo `terminal/.npmrc` mantém fora da instalação as dependências exclusivas do plugin Squirrel. Para conferir o conjunto instalado, use `npm.cmd audit --prefix terminal`. Para revisar também os pacotes opcionais para esta distribuição, execute `npm.cmd audit --prefix terminal --include=peer`. Esse segundo comando inclui a versão antiga do `glob` trazida por `electron-winstaller`. Reavalie os avisos e as versões antes de habilitar outro formato de instalador.
+
 ## Instalar e operar
 
 1. Crie um ponto de recuperação da máquina de laboratório e confirme que não existe uma instalação anterior. O instalador recusa pastas de programa e dados existentes. Não exclua uma pasta antiga para contornar esse bloqueio.
