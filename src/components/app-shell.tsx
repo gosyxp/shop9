@@ -21,7 +21,7 @@ const areaLabels: Record<OperationalArea,string> = { owner:'Proprietário', sell
 const areaRoutes: Record<OperationalArea,string[]> = {
   owner: [],
   seller: ['commercial','pos','pos/mobile','quotes','orders','customers','products'],
-  stock: ['products','products/catalog','products/labels','stock','stock/inventory','stock/movements','purchases','nfe-imports'],
+  stock: ['products','products/catalog','products/labels','stock','stock/inventory','stock/movements','purchases','purchases/coverage','nfe-imports'],
   finance: ['finance','finance/control','reports'],
   cash: ['pos','pos/mobile','commercial','products'],
 };
@@ -37,7 +37,7 @@ const groups: { title: string; items: Item[] }[] = [
     {label:'Movimentações',slug:'stock/movements'}, {label:'Inventário',slug:'stock/inventory'},
     {label:'Transferências',slug:'stock/transfers'}, {label:'Etiquetas',slug:'products/labels'},
   ] },
-  { title: 'Compras', items: [{label:'Compras e abastecimento',slug:'purchases'}, {label:'Leitor de notas fiscais',slug:'nfe-imports'}] },
+  { title: 'Compras', items: [{label:'Compras e abastecimento',slug:'purchases'}, {label:'Planejar reposição',slug:'purchases/coverage'}, {label:'Leitor de notas fiscais',slug:'nfe-imports'}] },
   { title: 'Gestão', items: [
     {label:'Financeiro',slug:'finance',icon:CircleDollarSign}, {label:'Controladoria',slug:'finance/control'}, {label:'Vendedores',slug:'salespeople',icon:Users},
     {label:'Relatórios',slug:'reports'}, {label:'Documentos fiscais',slug:'fiscal'},
@@ -159,6 +159,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
       { label:'Financeiro', href:`${base}/finance`, icon:CircleDollarSign, enabled:canManage },
       { label:'Controladoria', href:`${base}/finance/control`, icon:BarChart3, enabled:canManage },
       { label:'Compras', href:`${base}/purchases`, icon:ShoppingCart, enabled:canManage },
+      { label:'Planejar reposição', href:`${base}/purchases/coverage`, icon:Boxes, enabled:canManage },
       { label:'Leitor de NF-e', href:`${base}/nfe-imports`, icon:FileText, enabled:canManage },
       { label:'Documentos fiscais', href:`${base}/fiscal`, icon:FileText, enabled:canManage },
       { label:'Certificados', href:`${base}/fiscal/certificates`, icon:KeyRound, enabled:canManage&&!demo },

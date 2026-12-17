@@ -19,7 +19,8 @@ export function StockReplenishment({ rows, companyId, branchId, canPurchase }: {
 }) {
   return <section id="reposicao" className="tr-card mt-6 rounded-2xl border border-[#e3e9f1] bg-white p-6">
     <h2 className="font-semibold">Reposição sugerida</h2>
-    <p className="mt-2 text-xs text-[#71809a]">Aparece quando o saldo atinge o ponto de reposição ou, se ele não foi definido, o mínimo. A sugestão completa o saldo até o máximo cadastrado. Nenhum pedido é criado automaticamente.</p>
+    <p className="mt-2 text-xs text-[#71809a]">Aparece quando o saldo somado às compras em aberto atinge o ponto de reposição ou, se ele não foi definido, o mínimo. A sugestão completa o saldo até o máximo cadastrado. Nenhum pedido é criado automaticamente.</p>
+    {canPurchase&&<Link className="mt-2 inline-flex py-2 font-semibold text-[#065bb2]" href={`/app/${companyId}/${branchId}/purchases/coverage`}>Calcular com prazo e giro de vendas</Link>}
     {rows.length ? <div className="mt-4 divide-y divide-[#edf1f6]">{rows.map(row => <div key={row.product_id} className="grid gap-2 py-4 text-sm sm:grid-cols-[minmax(0,2fr)_1fr_1fr] sm:items-center">
       <Link href={`/app/${companyId}/${branchId}/products/${row.product_id}`} className="min-w-0 truncate font-semibold text-[#005DB8]">{row.product_name}</Link>
       <span>Saldo {row.on_hand} {row.unit}</span>

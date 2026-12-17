@@ -74,3 +74,8 @@
 @media print{
   .tr-premium.tr-dark .tr-premium-body .tr-control-ledger :is(h1,h2,p){color:#14263d}
 }
+
+.tr-control-ledger code{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+.tr-control-ledger .hub-panel>*{min-width:0}
+.tr-control-ledger .hub-tabs{align-items:stretch}
+@media (max-width:370px){.tr-control-ledger .hub-tabs a{flex-direction:column;align-items:start}}

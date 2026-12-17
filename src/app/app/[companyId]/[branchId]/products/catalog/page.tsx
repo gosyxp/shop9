@@ -34,7 +34,7 @@ export default async function CatalogPage({params,searchParams}:Input){
   return <main className="tr-control-ledger">
     <header><div><Link href={base} className="hub-link">Produtos</Link>
       <h1>Grade e preços</h1><p>Escolha um produto para configurar preços, similares, balança ou variações.</p></div>
-      <Link className="hub-link" href={base+'/labels'}>Imprimir etiquetas →</Link></header>
+      <Link className="hub-link" href={base+'/labels'}>Imprimir etiquetas</Link></header>
     <section className="hub-panel">
       <div className="hub-row">
         <form className="hub-row" method="get"><label>Localizar produto<input name="q" type="search" placeholder="Nome ou código" defaultValue={q} maxLength={120}/></label>
