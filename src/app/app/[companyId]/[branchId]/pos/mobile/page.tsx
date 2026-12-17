@@ -1,3 +1,4 @@
+import { demoEnabled } from '@/lib/demo-enabled';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BarChart3, Boxes, ClipboardList, Cloud, CreditCard, FileText, HandCoins, MapPin, PackageSearch, Power, RefreshCw, Settings, ShoppingCart, Store, UsersRound, Wifi } from 'lucide-react';
@@ -55,7 +56,7 @@ export default async function MobilePosHome({params}:{params:Promise<{companyId:
   const renderTile=(tile:Tile)=>{const content=<><tile.icon className={`mobile-tile-icon ${tile.tone}`} size={58} strokeWidth={1.9}/><strong>{tile.label}</strong><span>{tile.note}</span>{tile.disabled&&<small>Indisponível</small>}</>;
     return tile.href?<Link key={tile.label} href={tile.href} className={`mobile-tile ${tile.tone}`}>{content}</Link>:<div key={tile.label} className={`mobile-tile ${tile.tone} unavailable`}>{content}</div>;
   };
-  return <MobileThemeFrame operator={user.email??'Operador'} demo={process.env.NODE_ENV==='development'&&process.env.TR_CONTROL_DEMO==='1'}><main className="mobile-pos-home">
+  return <MobileThemeFrame operator={user.email??'Operador'} demo={demoEnabled()}><main className="mobile-pos-home">
     <header className="mobile-header"><Link href={base} className="mobile-brand"><BrandMark size={60}/><span><strong>TR Control<sup>®</sup></strong><small>Automação Comercial</small></span></Link><div className="mobile-title"><ShoppingCart size={44}/><h1>PDV Móvel</h1><b>PRÉVIA</b></div><div className="mobile-header-states"><span><Wifi size={32}/><small>Servidor Local<strong>{process.env.TR_CONTROL_MODE==='local'?'Online':'Sessão ativa'}</strong></small></span><span><Cloud size={33}/><small>Sync<strong>Não configurada</strong></small></span><Link href={base} aria-label="Voltar ao painel"><Settings size={30}/></Link></div></header>
     <div className="mobile-context"><span><Store size={36}/><small>Filial<strong>{branch.name}</strong></small></span><span><Wifi size={32}/><small>Terminal<strong>Este computador</strong></small></span><span><UsersRound size={34}/><small>Usuário<strong>{user.email??'Operador'}</strong></small></span></div>
     <section className="mobile-tiles five" aria-label="Acesso rápido">{first.map(renderTile)}</section>

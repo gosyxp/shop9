@@ -225,3 +225,27 @@
 @media(max-width:1350px){.pos-express .pos-main-grid{margin-top:12px}}
 @media(max-width:950px){.pos-experience.pos-express .pos-cart{max-height:420px}.pos-express .pos-total-card{margin:0}}
 @media(max-width:650px){.pos-express .pos-payment-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}.pos-express .pos-payment-buttons button{min-height:82px}.pos-express .pos-search input{font-size:.9rem}.pos-express .pos-total strong{font-size:2.4rem}.pos-express .pos-total-card{grid-template-columns:1fr}.pos-express .pos-total-card>div.pos-express-totals-meta{flex-direction:row}.pos-express-totals-meta span+span{border-top:0;border-left:1px solid #3c6185}}
+/* Payment training is usable in all of the existing terminal themes. */
+.pos-experience .pos-payment .tr-methods{grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+.pos-experience .pos-payment .tr-methods button:nth-child(4){display:flex}
+.pos-experience .pos-payment .tr-methods button:not(.active):enabled{background:#15447a;color:white;border-color:#4378ad}
+.pos-experience .pos-payment .tr-methods button.active{background:#046847;color:white;border-color:#23db98}
+.pos-experience .pos-payment .tr-tender,.pos-experience .pos-payment .tr-mixed{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;flex:1 0 100%;width:100%;min-width:0;padding:.8rem;background:#edf5ff;color:#102b4c;border:1px solid #9cc5f3;border-radius:.75rem;font-size:.94rem;line-height:1.4}
+.tr-tender label{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.pos-experience .tr-tender :is(button,select),.pos-experience .tr-mixed select{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;border:1px solid #adc7e5;color:#0a407b;background:#fff;font:inherit;font-weight:600;border-radius:.65rem;min-height:2.65rem;padding:.6rem .85rem}
+.pos-experience .tr-tender select,.pos-experience .tr-mixed select{padding-right:2rem}
+.pos-experience .tr-tender button.tr-start{background:#075bc5;color:#fff}
+.pos-experience .tr-tender dialog{position:fixed;inset:0;margin:auto;width:min(27rem,94vw);max-height:94dvh;overflow:auto;background:#fff;color:#0c2749;padding:1.6rem;text-align:center;border:0;border-radius:1.2rem;box-shadow:0 18px 64px #051f4940}
+.tr-tender dialog::backdrop{background:#061326ad}
+.tr-test-tag{color:#8a3f08;font-size:.87rem;letter-spacing:.04em}
+.tr-tender h3{font-size:1.25rem;font-weight:600;margin-top:.6rem}
+.tr-pay-total{font-size:2.1rem;font-weight:750;display:block;margin:.25rem 0}
+.tr-test-qr{width:11rem;aspect-ratio:1;background-size:contain;image-rendering:pixelated;margin:auto}
+.tr-tender-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem;margin-top:1rem}
+.pos-experience .tr-tender .tr-approve{grid-column:1/-1;background:#047447;color:white}
+@media(min-width:950px){.pos-express.pos-experience .pos-payment .tr-methods{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:520px){.pos-experience .pos-payment .tr-methods,.tr-tender-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.tr-tender-actions button:last-child{grid-column:1/-1}}
+
+.pos-experience .tr-voucher-tools{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;flex:1 0 100%;min-width:0}
+.pos-experience .tr-voucher-tools button{padding:.45rem .65rem;background:#eaf3ff;color:#124d97;border-radius:.6rem;font-size:.9rem;font-weight:600}
+.pos-experience .tr-voucher-tools input{min-width:9rem;flex:1;color:#0c2c51;background:white;border:1px solid #9bc1f1;border-radius:.5rem;padding:.65rem}

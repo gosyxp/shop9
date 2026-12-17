@@ -6,7 +6,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft, Barcode, BarChart3, CalendarDays, Check, Coffee, CreditCard, Droplets, HandCoins, LayoutGrid, List, LogOut, Maximize2, Milk, Minimize2, Minus, Package, Pause, Plus, ReceiptText, RotateCcw, ScanQrCode, Search, ShieldCheck, ShoppingBag, Star, Store, Trash2, UserRound, UsersRound, Wallet, Warehouse, Wifi, WifiOff } from 'lucide-react';
 import { OfflineCashSale } from '@/components/offline-cash-sale';
-import { saveSale, type PosState } from '@/app/pos-actions';
+import {DemoTender,paymentNames} from './demo-tender';
+import { saveSale, type PosState,type TenderState } from '@/app/pos-actions';
 import { signOut } from '@/app/actions';
 import { formatMoney, lineAmountCents } from '@/lib/money';
 import { BrandMark } from '@/components/brand-mark';
@@ -17,9 +18,9 @@ import { exactProductCode } from '@/lib/pos-search';
 import { productPhotoUrl } from '@/lib/product-photo-url';
 import { demoProductPhoto } from '@/lib/demo-product-photo';
 
-type Product={id:string;name:string;sku:string|null;barcode:string|null;internal_code?:string|null;category?:string|null;brand?:string|null;stock?:number;unit:string;sale_price_cents:number;has_photo?:boolean};
+type Product={wholesale_from?:number|null;wholesale_price_cents?:number|null;id:string;name:string;sku:string|null;barcode:string|null;internal_code?:string|null;category?:string|null;brand?:string|null;stock?:number;unit:string;sale_price_cents:number;has_photo?:boolean};
 export type CartItem=Product&{quantity:number;discount:string;previousPrice?:number;unavailable?:boolean};
-type Payment={method:'cash'|'on_account';amount:string};
+type Payment={method:keyof typeof paymentNames;amount:string};
 type CustomerSnapshot={credit_available_cents:number;overdue_cents:number;debt_cents:number;last_purchase:string|null;sales_in_branch:number;price_table:string|null};
 type ShortcutAction='search'|'customer'|'quantity'|'new'|'discount'|'suspend'|'recover'|'price'|'complete';
 const defaultShortcuts:Record<ShortcutAction,string>={search:'F2',customer:'F3',quantity:'F4',new:'F5',discount:'F6',suspend:'F7',recover:'F8',price:'F9',complete:'F10'};
@@ -45,7 +46,13 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const [key,setKey]=useState('');
   useEffect(()=>{queueMicrotask(()=>setKey(crypto.randomUUID()));},[]);
   const [sessionId,setSessionId]=useState(sessions.find(s=>s.status==='open')?.id??'');
-  const [cart,setCart]=useState<CartItem[]>(initialCart);
+  const [basket,setCart]=useState<CartItem[]>(initialCart);
+  const cart=useMemo(()=>basket.map(item=>{
+    const bulk=Number(item.wholesale_price_cents),min=Number(item.wholesale_from);
+    const wholesale=min>0&&item.quantity>=min&&bulk>0&&bulk<=Number(item.sale_price_cents);
+    return {...item,sale_price_cents:wholesale?bulk:Number(item.sale_price_cents),wholesale};
+  }),[basket]);
+  const [voucher,setVoucher]=useState('');
   const [query,setQuery]=useState('');
   const [results,setResults]=useState<Product[]>([]);
   const [resultQuery,setResultQuery]=useState('');
@@ -61,6 +68,8 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const [sellerId,setSellerId]=useState(initialSellerId);
   const [dueAt,setDueAt]=useState('');
   const [payments,setPayments]=useState<Payment[]>([{method:'cash',amount:''}]);
+  const [authorization,authorize]=useState<{order:string;tender:TenderState}|null>(null);
+  const [parts,setParts]=useState(1);
   const [tendered,setTendered]=useState('');
   const initialDisplay=!commercial&&(segment==='bakery'||segment==='grocery'||segment==='supermarket')?'express':'classic';
   const [display,setDisplay]=useState<'express'|'classic'|'touch'>(initialDisplay);
@@ -144,7 +153,8 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     ?[{id:customerId,name:customer},...filteredCustomers]:filteredCustomers;
   useEffect(()=>{searchRef.current?.focus();},[]);
   const resetCart=useCallback(()=>{
-    setCart([]);setDiscount('0,00');setSurcharge('0,00');setCustomer('');setCustomerId('');
+    authorize(null);setParts(1);
+    setVoucher('');setCart([]);setDiscount('0,00');setSurcharge('0,00');setCustomer('');setCustomerId('');
     setSellerId(assignedSellerId??'');setDueAt('');setPayments([{method:'cash',amount:''}]);
     setTendered('');setPendingCode('');setQuery('');setCustomerExpanded(false);setPriceCheck(false);
     setCustomerQuery('');setMatches(null);setCustomerSearchError(false);
@@ -230,7 +240,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const total=Math.max(0,subtotal-(toCents(discount)??0)+(toCents(surcharge)??0));
   const quantityTotal=cart.reduce((sum,item)=>sum+item.quantity,0);
   const paymentsPayload=payments.map(payment=>({
-    method:payment.method,
+    method:payment.method,...(payment.method==='voucher'?{voucher_code:voucher.trim()}:{}),
     amount_cents:toCents(payment.amount|| (payments.length===1?moneyInput(total):''))??-1,
   }));
   const paymentTotal=paymentsPayload.reduce((sum,p)=>sum+Math.max(0,p.amount_cents),0);
@@ -274,7 +284,15 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const [priceConfirmed,setPriceConfirmed]=useState(false);
   const adjustments=cart.filter(item=>item.previousPrice!==undefined);
   const unavailable=cart.filter(item=>item.unavailable);
-  const completeAllowed=!pendingCode&&unavailable.length===0&&(!adjustments.length||priceConfirmed)&&(!resumeMissing||!!state.saleId)&&!!activeSessionId&&validCart&&!pending&&!!key&&paymentsPayload.every(payment=>payment.amount_cents>0)&&paymentTotal===total&&received>=cashPart&&(!payments.some(payment=>payment.method==='on_account')||!!customerId&&!!dueAt);
+  const electronic=paymentsPayload.find(p=>['pix','debit_card','credit_card'].includes(p.method));
+  const signature=JSON.stringify([key,activeSessionId,cart.map(p=>[p.id,p.quantity,p.discount,p.sale_price_cents,p.unit]),paymentsPayload,customerId,customer,sellerId,discount,surcharge,resumeId,parts]);
+  const tender=authorization?.order===signature?authorization.tender:undefined;
+  const usesVoucher=payments.some(p=>p.method==='voucher');
+  const canRequest=(!usesVoucher||!!voucher.trim())&&!pendingCode&&unavailable.length===0&&(!adjustments.length||priceConfirmed)&&(!resumeMissing||!!state.saleId)&&!!activeSessionId&&validCart&&!pending&&!!key&&paymentsPayload.every(payment=>payment.amount_cents>0)&&paymentTotal===total&&received>=cashPart&&(!payments.some(payment=>payment.method==='on_account')||!!customerId&&!!dueAt);
+  const completeAllowed=canRequest&&(!electronic||(demo&&tender?.status==='approved'));
+  const selectPayment=(method:Payment['method'])=>{
+    setPayments([{method,amount:''}]);authorize(null);setParts(1);setTendered('');
+  };
   const toggleFavorite=(id:string)=>setFavorites(current=>{const next=current.includes(id)?current.filter(value=>value!==id):[...current,id];localStorage.setItem(`tr-pos-favorites:${companyId}:${branchId}`,JSON.stringify(next));return next;});
   const photoFor=(product:Product)=>product.has_photo?productPhotoUrl(companyId,branchId,product.id):demo?demoProductPhoto(product.name):null;
   const setMode=(mode:'express'|'classic'|'touch')=>{setDisplay(mode);localStorage.setItem(`tr-pos-display:${companyId}`,mode);searchRef.current?.focus();};
@@ -290,10 +308,10 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     if(shortcutActions.some(name=>name!==action&&shortcuts[name]===key)){setShortcutError(`${key} já está atribuído a outra ação.`);return;}
     const next={...shortcuts,[action]:key};setShortcuts(next);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(next));setShortcutError('');
   };
-  const contingencyEligible=completeAllowed&&!resumeId&&!resumeMissing&&!dueAt&&payments.length===1
+  const contingencyEligible=completeAllowed&&!cart.some(i=>i.wholesale)&&!resumeId&&!resumeMissing&&!dueAt&&payments.length===1
     &&payments[0].method==='cash'&&lineDiscounts===0&&toCents(discount)===0;
   const referenceMode=appearance==='dark'&&display==='classic';
-  const footerActions=<footer className="pos-footer"><button type="button" className="pos-footer-complete" onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}} disabled={!completeAllowed}><Check size={24}/>Finalizar venda <kbd>{shortcuts.complete}</kbd></button><button type="button" onClick={newSale}><Plus size={21}/>Nova venda <kbd>{shortcuts.new}</kbd></button><button type="button" onClick={()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);}} disabled={!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={21}/>Suspender <kbd>{shortcuts.suspend}</kbd></button><details ref={resumeRef}><summary><RotateCcw size={21}/>Recuperar <kbd>{shortcuts.recover}</kbd></summary><div>{suspendedSales.length?suspendedSales.map(sale=><Link href={`${base}/pos?resume=${sale.id}${display==='classic'?'&commercial=1':''}`} key={sale.id}
+  const footerActions=<footer className="pos-footer"><button type="button" className="pos-footer-complete" onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}} disabled={!completeAllowed}><Check size={24}/>Finalizar venda <kbd>{shortcuts.complete}</kbd></button><button type="button" onClick={newSale}><Plus size={21}/>Nova venda <kbd>{shortcuts.new}</kbd></button><button type="button" onClick={()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);}} disabled={!!electronic||usesVoucher||!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={21}/>Suspender <kbd>{shortcuts.suspend}</kbd></button><details ref={resumeRef}><summary><RotateCcw size={21}/>Recuperar <kbd>{shortcuts.recover}</kbd></summary><div>{suspendedSales.length?suspendedSales.map(sale=><Link href={`${base}/pos?resume=${sale.id}${display==='classic'?'&commercial=1':''}`} key={sale.id}
           onClick={event=>{if(cart.length&&!window.confirm('Descartar o carrinho atual e recuperar a venda?'))event.preventDefault();}}>{new Date(sale.created_at).toLocaleString('pt-BR')} · {formatMoney(sale.total_cents)}</Link>):<p>Nenhuma venda suspensa disponível.</p>}</div></details><button type="button" onClick={()=>{setPendingCode('');setPriceCheck(true);searchRef.current?.focus();}}><Search size={21}/>Consultar preço <kbd>{shortcuts.price}</kbd></button>{recentSaleId?<Link className="pos-footer-receipt" href={`${base}/pos/sales/${recentSaleId}`}><ReceiptText size={21}/>Imprimir comprovante</Link>:<button type="button" disabled title="Disponível após concluir a venda"><ReceiptText size={21}/>Imprimir comprovante</button>}<details className="pos-shortcuts"><summary>Atalhos</summary><div>{shortcutActions.map(name=><label key={name}>{shortcutNames[name]}<select value={shortcuts[name]} onChange={event=>updateShortcut(name,event.target.value)}>{allowedShortcuts.map(key=><option key={key} value={key}>{key}</option>)}</select></label>)}<button type="button" onClick={()=>{setShortcuts(defaultShortcuts);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(defaultShortcuts));setShortcutError('');}}>Restaurar padrão</button>{shortcutError&&<p role="alert">{shortcutError}</p>}</div></details></footer>;
   return <section ref={posRef} className={`pos-experience ${appearance==='dark'?'pos-dark':''} ${appearance==='legacy'?'pos-legacy':''} ${display==='touch'?'pos-touch':display==='express'?'pos-express':'pos-classic-quick'} ${customerExpanded?'pos-customer-open':''} ${referenceMode?'pos-ref':''}`}>
     {display==='express'&&<header className="pos-express-topbar">
@@ -321,7 +339,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     {referenceMode&&<><div className="pos-reference-hero"><div className="pos-reference-title"><span><ShoppingBag size={27}/></span><div><strong>Vendedor Interno – Venda</strong><small>Venda, orçamento e entrega em um só lugar</small></div></div><div className="pos-reference-shortcuts"><button type="button" onClick={()=>searchRef.current?.focus()}><b>{shortcuts.search}</b> Produto</button><button type="button" onClick={()=>registeredCustomerRef.current?.focus()}><b>{shortcuts.customer}</b> Cliente</button><button type="button" onClick={()=>discountRef.current?.focus()}><b>{shortcuts.discount}</b> Desconto</button><button type="button" onClick={newSale}><b>{shortcuts.new}</b> Nova venda</button><Link href={`${base}/quotes`}><b>↗</b> Orçamento</Link><button type="button" disabled={!completeAllowed} onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}}><b>{shortcuts.complete}</b> Finalizar</button></div></div><nav className="pos-reference-steps" aria-label="Seções da venda"><a href="#pos-identification"><UserRound size={20}/>Identificação</a><a className="active" href="#pos-products"><ShoppingBag size={20}/>Produtos</a><a href="#pos-finance"><CreditCard size={20}/>Financeiro</a><a href="#pos-finalize"><Check size={20}/>Finalização</a></nav></>}
     <div className="pos-toolbar"><div className="pos-view-toggle"><button type="button" className={display==='express'?'active':''} onClick={()=>setMode('express')}><ShoppingBag size={17}/> Express</button><button type="button" className={display==='classic'?'active':''} onClick={()=>setMode('classic')}><List size={17}/> Comercial</button><button type="button" className={display==='touch'?'active':''} onClick={()=>setMode('touch')}><LayoutGrid size={17}/> Touch</button></div><div>{display==='express'&&<button type="button" className="pos-express-customer-toggle" aria-expanded={customerExpanded} onClick={()=>setCustomerExpanded(value=>!value)}><UserRound size={16}/>{customerId?'Cliente selecionado':'Identificar cliente'}</button>}<span><ShieldCheck size={15}/> Comprovante não fiscal</span><Link href={`${base}/pos/mobile`}><ShoppingBag size={16}/> PDV Móvel</Link><Link href={base}><ArrowLeft size={16}/> Dashboard</Link></div></div>
     <div className="pos-identification-panel">
-      {companyName.toUpperCase().startsWith('DEMONSTRAÇÃO')&&<div className="pos-demo-banner">AMBIENTE DE DEMONSTRAÇÃO · Use somente dados sintéticos</div>}
+      {(demo||companyName.toUpperCase().startsWith('DEMONSTRAÇÃO'))&&<div className="pos-demo-banner">AMBIENTE DE DEMONSTRAÇÃO · Use somente dados sintéticos</div>}
       {lockedCustomer&&<div role="status" className="pos-resume-notice">
         Cliente da venda suspensa: <strong>{initialCustomer}</strong>. Para trocar de cliente, inicie uma nova venda.
       </div>}
@@ -370,11 +388,11 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
           const setQuantity=(quantity:number)=>setCart(current=>current.map(p=>p.id===item.id?{...p,quantity:Math.round(Math.max(step===1?1:0.001,quantity)*10000)/10000}:p));
           return display==='express'?<div key={item.id} className="pos-express-cart-row">
             <span className="pos-express-item-number">{index+1}</span>
-            <div className="pos-express-item-name"><strong>{item.name}</strong><small>{item.quantity.toLocaleString('pt-BR',{maximumFractionDigits:4})} {item.unit} × {formatMoney(item.sale_price_cents)}</small></div>
+            <div className="pos-express-item-name"><strong>{item.name}{item.wholesale?' · Atacado':''}</strong><small>{item.quantity.toLocaleString('pt-BR',{maximumFractionDigits:4})} {item.unit} × {formatMoney(item.sale_price_cents)}</small></div>
             <div className="pos-express-quantity"><button type="button" aria-label={`Diminuir quantidade de ${item.name}`} onClick={()=>setQuantity(item.quantity-step)}><Minus size={19}/></button><input ref={index===0?quantityRef:undefined} aria-label={`Quantidade de ${item.name}`} type="number" min="0.0001" step="0.0001" value={item.quantity} onChange={event=>setQuantity(Number(event.target.value))}/><button type="button" aria-label={`Aumentar quantidade de ${item.name}`} onClick={()=>setQuantity(item.quantity+step)}><Plus size={19}/></button></div>
             <strong className="pos-express-line-total">{formatMoney(lineTotals[index])}</strong>
             <button type="button" className="pos-express-remove" aria-label={`Remover ${item.name}`} onClick={()=>setCart(current=>current.filter(p=>p.id!==item.id))}><Trash2 size={20}/></button>
-          </div>:<div key={item.id} className="pos-cart-row"><span className="pos-code">{item.sku??item.internal_code??item.barcode??'—'}</span><span className="pos-item"><strong>{item.name}</strong><small>{item.brand??item.category??item.unit}</small></span><label><small>Qtde</small><input ref={index===0?quantityRef:undefined} aria-label={`Quantidade de ${item.name}`} type="number" min="0.0001" step="0.0001" value={item.quantity} onChange={event=>setQuantity(Number(event.target.value))}/></label><span className="pos-stock">{item.stock===undefined?'—':item.stock} {item.unit}</span><span>{formatMoney(item.sale_price_cents)}</span><label><small>Desc.</small><input aria-label={`Desconto de ${item.name}`} inputMode="decimal" value={item.discount} onChange={event=>setCart(current=>current.map(p=>p.id===item.id?{...p,discount:event.target.value}:p))}/></label><strong>{formatMoney(lineTotals[index])}</strong><button type="button" aria-label={`Remover ${item.name}`} onClick={()=>setCart(current=>current.filter(p=>p.id!==item.id))}><Trash2 size={16}/></button></div>;
+          </div>:<div key={item.id} className="pos-cart-row"><span className="pos-code">{item.sku??item.internal_code??item.barcode??'—'}</span><span className="pos-item"><strong>{item.name}{item.wholesale?' · Atacado':''}</strong><small>{item.brand??item.category??item.unit}</small></span><label><small>Qtde</small><input ref={index===0?quantityRef:undefined} aria-label={`Quantidade de ${item.name}`} type="number" min="0.0001" step="0.0001" value={item.quantity} onChange={event=>setQuantity(Number(event.target.value))}/></label><span className="pos-stock">{item.stock===undefined?'—':item.stock} {item.unit}</span><span>{formatMoney(item.sale_price_cents)}</span><label><small>Desc.</small><input aria-label={`Desconto de ${item.name}`} inputMode="decimal" value={item.discount} onChange={event=>setCart(current=>current.map(p=>p.id===item.id?{...p,discount:event.target.value}:p))}/></label><strong>{formatMoney(lineTotals[index])}</strong><button type="button" aria-label={`Remover ${item.name}`} onClick={()=>setCart(current=>current.filter(p=>p.id!==item.id))}><Trash2 size={16}/></button></div>;
         }):<div className="pos-cart-empty"><ShoppingBag size={30}/><strong>A venda começa aqui</strong><p>Digite um código, use o leitor ou selecione um produto.</p></div>}
         <div className="pos-cart-foot"><span><ShoppingBag size={18}/> {cart.length} {cart.length===1?'item':'itens'} · {quantityTotal.toLocaleString('pt-BR',{maximumFractionDigits:4})} unidades</span><div><button type="button" onClick={()=>quantityRef.current?.focus()}>Quantidade · {shortcuts.quantity}</button><button type="button" onClick={()=>discountRef.current?.focus()}>Desconto · {shortcuts.discount}</button><button type="button" onClick={()=>{setPendingCode('');setPriceCheck(true);searchRef.current?.focus();}}>Preço · {shortcuts.price}</button></div></div></div>
       {referenceMode&&footerActions}</div><div className="pos-right-stack"><form ref={formRef} action={action} className="pos-checkout">
@@ -383,13 +401,29 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
         <input type="hidden" name="customer_id" value={customerId}/>
         <input type="hidden" name="seller_id" value={sellerId}/>
         <input type="hidden" name="resume_id" value={resumeId??''}/>
-        <input type="hidden" name="items" value={JSON.stringify(cart.map(item=>({product_id:item.id,quantity:item.quantity,unit_price_cents:Number(item.sale_price_cents),unit:item.unit,discount_cents:toCents(item.discount)??-1})))}/>
+        <input type="hidden" name="items" value={JSON.stringify(cart.map(item=>({product_id:item.id,quantity:item.quantity,...(item.wholesale?{price_basis:'wholesale'}:{}),unit_price_cents:Number(item.sale_price_cents),unit:item.unit,discount_cents:toCents(item.discount)??-1})))}/>
         <input type="hidden" name="payments" value={JSON.stringify(paymentsPayload)}/>
         <div className="pos-total-card"><small>RESUMO DA VENDA</small><div><span>Subtotal</span><strong>{formatMoney(rawSubtotal)}</strong></div><div><span>Descontos</span><strong>- {formatMoney(lineDiscounts+(toCents(discount)??0))}</strong></div><div><span>Acréscimos</span><strong>{formatMoney(toCents(surcharge)??0)}</strong></div><div><span>Quantidade</span><strong>{quantityTotal.toLocaleString('pt-BR',{maximumFractionDigits:4})}</strong></div>{display==='express'&&<div className="pos-express-totals-meta"><span><ShoppingBag size={21}/>Itens: <strong>{cart.length}</strong></span><span><Package size={21}/>Qtd.: <strong>{quantityTotal.toLocaleString('pt-BR',{maximumFractionDigits:4})}</strong></span></div>}<div className="pos-total"><span>TOTAL DA VENDA</span><strong>{formatMoney(total)}</strong></div></div>
         <div className="pos-adjustments"><label>Desconto total<input ref={discountRef} name="discount" value={discount} onChange={event=>setDiscount(event.target.value)} inputMode="decimal" aria-label="Desconto total da venda em reais"/></label><label>Acréscimo<input name="surcharge" value={surcharge} onChange={event=>setSurcharge(event.target.value)} inputMode="decimal" aria-label="Acréscimo da venda em reais"/></label></div>
-        <div className="pos-payment" id="pos-finance"><h2>Pagamento</h2><div className="pos-payment-buttons"><button type="button" className={payments.length===1&&payments[0].method==='cash'?'active':''} onClick={()=>{setPayments([{method:'cash',amount:''}]);requestAnimationFrame(()=>tenderedRef.current?.focus());}}><span className="pos-pay-symbol cash"><HandCoins size={22}/></span>Dinheiro</button><button type="button" disabled title="Pix exige confirmação integrada" aria-label="Pix indisponível"><span className="pos-pay-symbol pix"><ScanQrCode size={22}/></span>Pix</button><button type="button" disabled title="Cartão exige confirmação integrada" aria-label={display==='express'?'Cartão indisponível':'Cartão de crédito indisponível'}><span className="pos-pay-symbol credit"><CreditCard size={22}/></span>{display==='express'?'Cartão':'Crédito'}</button><button type="button" disabled title="Débito exige confirmação integrada" aria-label="Cartão de débito indisponível"><span className="pos-pay-symbol debit"><CreditCard size={22}/></span>Débito</button><button type="button" className={payments.length===1&&payments[0].method==='on_account'?'active':''} onClick={()=>{setPayments([{method:'on_account',amount:''}]);setCustomerExpanded(true);requestAnimationFrame(()=>registeredCustomerRef.current?.focus());}}><span className="pos-pay-symbol account"><ReceiptText size={22}/></span>{display==='express'?'Crédito':'A prazo'}</button><button type="button" className={payments.length>1?'active':''} onClick={()=>{setPayments([{method:'cash',amount:''},{method:'on_account',amount:''}]);setCustomerExpanded(true);}}><span className="pos-pay-symbol mixed"><Wallet size={22}/></span>{display==='express'?'Pagamento Misto':'Misto'}</button></div>
+        <div className="pos-payment" id="pos-finance"><h2>Pagamento</h2><div className={demo?"pos-payment-buttons tr-methods":"pos-payment-buttons"}><button type="button" className={payments.length===1&&payments[0].method==='cash'?'active':''} onClick={()=>{setPayments([{method:'cash',amount:''}]);requestAnimationFrame(()=>tenderedRef.current?.focus());}}><span className="pos-pay-symbol cash"><HandCoins size={22}/></span>Dinheiro</button>{(['pix','credit_card','debit_card'] as const).map(method=><button key={method} type="button" className={payments.length===1&&payments[0].method===method?'active':''} disabled={!demo} title={demo?'Simular sem cobrança':'Exige confirmação do provedor'} aria-label={paymentNames[method]+(demo?' de teste':' indisponível')} onClick={()=>selectPayment(method)}><span className={`pos-pay-symbol ${method.split('_')[0]}`}>{method==='pix'?<ScanQrCode size={22}/>:<CreditCard size={22}/>}</span>{method==='pix'?'Pix':method==='credit_card'?'Crédito':'Débito'}</button>)}<button type="button" className={payments.length===1&&payments[0].method==='on_account'?'active':''} onClick={()=>{setPayments([{method:'on_account',amount:''}]);setCustomerExpanded(true);requestAnimationFrame(()=>registeredCustomerRef.current?.focus());}}><span className="pos-pay-symbol account"><ReceiptText size={22}/></span>A prazo</button><button type="button" className={payments.length>1?'active':''} onClick={()=>{setPayments([{method:'cash',amount:''},{method:demo?'pix':'on_account',amount:''}]);authorize(null);setParts(1);setTendered('');if(!demo)setCustomerExpanded(true);}}><span className="pos-pay-symbol mixed"><Wallet size={22}/></span>{display==='express'?'Pagamento Misto':'Misto'}</button></div>
           <label className="pos-name-input">Nome para venda sem cadastro<input ref={customerRef} name="customer_name" value={customer} onChange={event=>setCustomer(event.target.value)} disabled={!!customerId} maxLength={160} placeholder="Opcional para dinheiro"/></label>
-          {payments.map((payment,index)=><label key={index} className="pos-amount-input">{payment.method==='cash'?'Dinheiro':'A prazo'} na venda (R$)<input ref={index===0?paymentRef:undefined} aria-label={`Valor do pagamento ${index+1}`} value={payment.amount} onChange={event=>setPayments(current=>current.map((p,i)=>i===index?{...p,amount:event.target.value}:p))} placeholder={payments.length===1?moneyInput(total):'0,00'} inputMode="decimal"/></label>)}
+          <div className="tr-voucher-tools">
+            <button type="button" onClick={()=>selectPayment('voucher')}>Usar vale-troca</button>
+            <button type="button" onClick={()=>{authorize(null);setPayments([{method:'cash',amount:''},{method:'voucher',amount:''}]);}}>Vale e dinheiro</button>
+            {usesVoucher&&<input required aria-label="Código do vale" placeholder="Cole o código do vale-troca" value={voucher} onChange={e=>setVoucher(e.target.value)}/>}
+          </div>
+          {demo&&payments.length>1&&<label className="tr-mixed">Complementar dinheiro com
+            <select value={payments[1].method} onChange={event=>{
+              const method=event.target.value as Payment['method'];
+              authorize(null);setParts(1);setPayments([payments[0],{...payments[1],method}]);if(method==='on_account')setCustomerExpanded(true);
+            }}>{(['pix','credit_card','debit_card','on_account','voucher'] as const).map(m=><option key={m} value={m}>{paymentNames[m]}</option>)}</select>
+          </label>}
+          {payments.map((payment,index)=><label key={index} className="pos-amount-input">{paymentNames[payment.method]} na venda (R$)<input ref={index===0?paymentRef:undefined} aria-label={`Valor do pagamento ${index+1}`} value={payment.amount} onChange={event=>setPayments(current=>current.map((p,i)=>i===index?{...p,amount:event.target.value}:p))} placeholder={payments.length===1?moneyInput(total):'0,00'} inputMode="decimal"/></label>)}
+          {demo&&electronic&&<>
+            <input type="hidden" name="tender_id" value={tender?.id??''}/>
+            <DemoTender method={electronic.method} amount={electronic.amount_cents} ready={canRequest} referenceKey={signature}
+              tender={tender} onChange={authorize} installments={parts} setParts={setParts}/>
+          </>}
           {cashPart>0&&<label className="pos-amount-input">Dinheiro recebido do cliente (R$)<input ref={tenderedRef} value={tendered} onChange={event=>setTendered(event.target.value)} placeholder={moneyInput(cashPart)} inputMode="decimal" aria-label="Dinheiro recebido do cliente"/></label>}
           {payments.some(p=>p.method==='on_account')&&<label className="pos-amount-input">Vencimento da venda a prazo<input type="date" name="due_at" required value={dueAt} onChange={event=>setDueAt(event.target.value)}/></label>}
           <div className="pos-received"><span><small>Valor registrado</small><strong>{formatMoney(paymentTotal)}</strong></span><span><small>Troco informativo</small><strong>{formatMoney(change)}</strong></span></div>
@@ -399,7 +433,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
         </div>
         {cart.length>0&&!validCart&&<p role="alert" className="pos-payment-alert">Confira as quantidades e os descontos. O total deve ser positivo.</p>}
         {state.error&&<p role="alert" className="pos-payment-alert">{state.error}</p>}
-        <div className="pos-checkout-actions" id="pos-finalize"><button ref={suspendRef} name="mode" value="suspend" disabled={!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={17}/> Suspender <kbd>{shortcuts.suspend}</kbd></button><button ref={completeRef} name="mode" value="complete" disabled={!completeAllowed}><Check size={19}/>{pending?'Registrando...':'Finalizar venda'} <kbd>{shortcuts.complete}</kbd></button></div>
+        <div className="pos-checkout-actions" id="pos-finalize"><button ref={suspendRef} name="mode" value="suspend" disabled={!!electronic||usesVoucher||!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={17}/> Suspender <kbd>{shortcuts.suspend}</kbd></button><button ref={completeRef} name="mode" value="complete" disabled={!completeAllowed}><Check size={19}/>{pending?'Registrando...':'Finalizar venda'} <kbd>{shortcuts.complete}</kbd></button></div>
         {enabled&&<div style={{gridColumn:'1/-1',order:5}}>
           <OfflineCashSale enabled={enabled} companyId={companyId} branchId={branchId} operatorId={operatorId}
             sessionId={activeSessionId} requestKey={key} eligible={contingencyEligible}
@@ -409,7 +443,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
             sellerId={sellerId||null} customerId={customerId||null} customerName={customer}
             onSaved={resetCart}/>
         </div>}
-        <p className="pos-payment-note">Pix e cartão dependem de confirmação válida. O troco é informativo; o registro financeiro utiliza o valor líquido pago.</p>
+        <p className="pos-payment-note">{demo?'Pix e cartões simulados. Nenhum valor será cobrado.':'Pix e cartão exigem integração homologada.'} O troco é informativo.</p>
       </form></div>
     </div>
     {!referenceMode&&footerActions}

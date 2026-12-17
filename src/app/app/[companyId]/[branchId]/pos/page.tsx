@@ -1,3 +1,4 @@
+import { demoEnabled } from '@/lib/demo-enabled';
 import Link from 'next/link';
 import { loadSaleHistory } from './sale-history';
 import { headers } from 'next/headers';
@@ -57,16 +58,18 @@ export default async function PosPage({params,searchParams}:{
   let initialCart:CartItem[]=[];
   if(resumeSale){
     const {data,error}=await supabase.from('sale_lines')
-      .select('product_id,product_name,unit,quantity,unit_price_cents,discount_cents,products(id,name,unit,active,sku,barcode,sale_price_cents)')
+      .select('product_id,product_name,unit,quantity,unit_price_cents,discount_cents,products(id,name,unit,active,sku,barcode,sale_price_cents,wholesale_price_cents,wholesale_from)')
       .eq('company_id',companyId).eq('branch_id',branchId).eq('sale_id',resumeSale.id);
     if(error)throw new Error('Não foi possível carregar a venda suspensa.');
     initialCart=(data??[]).map(line=>{
       const product=Array.isArray(line.products)?line.products[0]:line.products;
       const available=product?.active&&product.unit===line.unit;
-      const price=Number(available?product.sale_price_cents:line.unit_price_cents);
+      const retail=Number(available?product.sale_price_cents:line.unit_price_cents);
+      const bulk=Number(product?.wholesale_price_cents),min=Number(product?.wholesale_from);
+      const price=available&&min>0&&Number(line.quantity)>=min&&bulk>0&&bulk<=retail?bulk:retail;
       return {
         id:line.product_id,name:product?.name??line.product_name,sku:product?.sku??null,
-        barcode:product?.barcode??null,unit:line.unit,sale_price_cents:price,quantity:Number(line.quantity),
+        barcode:product?.barcode??null,unit:line.unit,sale_price_cents:retail,wholesale_price_cents:bulk,wholesale_from:min,quantity:Number(line.quantity),
         previousPrice:price!==Number(line.unit_price_cents)?Number(line.unit_price_cents):undefined,
         unavailable:!available,
         discount:(Number(line.discount_cents)/100).toFixed(2).replace('.',','),
@@ -74,14 +77,14 @@ export default async function PosPage({params,searchParams}:{
     });
   }
   if(!resumeSale&&z.uuid().safeParse(product).success){
-    const {data,error}=await supabase.from('products').select('id,name,sku,barcode,unit,sale_price_cents')
+    const {data,error}=await supabase.from('products').select('id,name,sku,barcode,unit,sale_price_cents,wholesale_price_cents,wholesale_from')
       .eq('company_id',companyId).eq('branch_id',branchId).eq('id',product!).eq('active',true).maybeSingle();
     if(error)throw new Error('Não foi possível carregar o produto.');
     if(data)initialCart=[{...data,quantity:1,discount:'0,00'}];
   }
   return <main className="pos-page">
     <SaleTerminal key={resume||'new'} operatorId={user.id} enabled={process.env.TR_CONTROL_CASH_CONTINGENCY==='1'&&process.env.TR_CONTROL_MODE==='local'}
-      resumeMissing={!!resume&&!resumeSale} companyId={companyId} branchId={branchId} companyName={membership.company!.trade_name} branchName={branch.name} segment={membership.company!.segment} commercial={commercial==='1'} operator={user.email??'Operador'} terminalLabel={terminalLabel} manager={manager} sessions={available} suspendedSales={suspended.map(s=>({id:s.id,total_cents:s.total_cents,created_at:s.created_at}))} recentSaleId={sales.find(s=>s.status==='completed')?.id} customers={customers} sellers={(sellersResult.data??[]) as {id:string;code:string;name:string;active:boolean}[]} initialCart={initialCart} resumeId={resumeSale?.id} initialDiscount={resumeSale?.discount_cents} initialSurcharge={resumeSale?.surcharge_cents} initialCustomer={resumeSale?resumeSale.customer_name??'':selectedCustomer?.name??''} initialCustomerId={resumeSale?resumeSale.customer_id??'':selectedCustomer?.id??''} initialSellerId={resumeSale?.seller_id??assignedResult.data??''} assignedSellerId={membership.role==='operator'?assignedResult.data:null} local={process.env.TR_CONTROL_MODE==='local'} demo={process.env.NODE_ENV==='development'&&process.env.TR_CONTROL_DEMO==='1'}/>
+      resumeMissing={!!resume&&!resumeSale} companyId={companyId} branchId={branchId} companyName={membership.company!.trade_name} branchName={branch.name} segment={membership.company!.segment} commercial={commercial==='1'} operator={user.email??'Operador'} terminalLabel={terminalLabel} manager={manager} sessions={available} suspendedSales={suspended.map(s=>({id:s.id,total_cents:s.total_cents,created_at:s.created_at}))} recentSaleId={sales.find(s=>s.status==='completed')?.id} customers={customers} sellers={(sellersResult.data??[]) as {id:string;code:string;name:string;active:boolean}[]} initialCart={initialCart} resumeId={resumeSale?.id} initialDiscount={resumeSale?.discount_cents} initialSurcharge={resumeSale?.surcharge_cents} initialCustomer={resumeSale?resumeSale.customer_name??'':selectedCustomer?.name??''} initialCustomerId={resumeSale?resumeSale.customer_id??'':selectedCustomer?.id??''} initialSellerId={resumeSale?.seller_id??assignedResult.data??''} assignedSellerId={membership.role==='operator'?assignedResult.data:null} local={process.env.TR_CONTROL_MODE==='local'} demo={demoEnabled()}/>
     <section className="pos-secondary" aria-label="Caixa e histórico"><div className="pos-secondary-inner"><CashPanel companyId={companyId} branchId={branchId} sessions={available} manager={manager} breakdowns={breakdowns}/>
     <section id="historico" className="tr-card mt-6 rounded-2xl border border-[#e3e9f1] bg-white p-5"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">Vendas recentes</h2><Link href={`/app/${companyId}/${branchId}`} className="text-sm font-semibold text-[#2563eb]">Voltar ao dashboard</Link></div>
       {sales.length?<div className="mt-3 divide-y divide-[#e3e9f1]">{sales.map(sale=><div key={sale.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><div><strong>{sale.status==='suspended'?'Suspensa':sale.status==='completed'?'Concluída':'Cancelada'}</strong><small className="ml-2 text-[#71809a]">{new Date(sale.created_at).toLocaleString('pt-BR')}</small><span className="ml-2">{sale.customer_name??''}</span></div><div className="flex items-center gap-3"><strong>{formatMoney(sale.total_cents)}</strong>{sale.status==='suspended'?(manager||sale.operator_id===user.id)&&<><Link href={`?resume=${sale.id}`} className="text-xs font-semibold text-[#005DB8]">Retomar</Link><Link href={`/app/${companyId}/${branchId}/pos/sales/${sale.id}`} className="text-xs font-semibold text-[#005DB8]">Detalhes</Link></>:<Link href={`/app/${companyId}/${branchId}/pos/sales/${sale.id}`} className="text-xs font-semibold text-[#005DB8]">Detalhes</Link>}</div></div>)}</div>:<p className="mt-4 text-sm text-[#71809a]">Nenhuma venda registrada nesta filial.</p>}

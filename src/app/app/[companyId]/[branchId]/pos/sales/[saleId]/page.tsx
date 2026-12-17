@@ -1,3 +1,4 @@
+import { demoEnabled } from '@/lib/demo-enabled';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -8,7 +9,7 @@ import { ReturnPanel } from '@/components/return-panel';
 import { approveSaleDiscount } from '@/app/pos-actions';
 
 export const metadata={title:'Comprovante comercial'};
-const paymentLabels:Record<string,string>={cash:'Dinheiro',pix:'Pix registrado manualmente',credit_card:'Crédito registrado manualmente',debit_card:'Débito registrado manualmente',on_account:'A prazo'};
+const paymentLabels:Record<string,string>={cash:'Dinheiro',pix:'Pix',credit_card:'Crédito',debit_card:'Débito',voucher:'Vale-troca',on_account:'A prazo'};
 export default async function SaleDetails({params}:{
   params:Promise<{companyId:string;branchId:string;saleId:string}>;
 }){
@@ -24,7 +25,7 @@ export default async function SaleDetails({params}:{
       .eq('company_id',companyId).eq('branch_id',branchId).eq('sale_id',saleId),
     supabase.from('sale_payments').select('method,amount_cents,recorded_at')
       .eq('company_id',companyId).eq('branch_id',branchId).eq('sale_id',saleId),
-    supabase.from('sale_returns').select('id,refund_method,refund_cents,reason,created_at')
+    supabase.from('sale_returns').select('id,refund_method,refund_cents,reason,created_at,voucher_code,credit_offset_cents')
       .eq('company_id',companyId).eq('branch_id',branchId).eq('sale_id',saleId).order('created_at'),
     manager?supabase.from('cash_sessions').select('id,register_name').eq('company_id',companyId)
       .eq('branch_id',branchId).eq('status','open'):Promise.resolve({data:[],error:null}),
@@ -37,7 +38,11 @@ export default async function SaleDetails({params}:{
   const sellerOptions=sale.seller_id?(await supabase.rpc('salesperson_options',{p_company_id:companyId,p_branch_id:branchId})):null;
   if(sellerOptions?.error)throw new Error('Não foi possível carregar o vendedor da venda.');
   const seller=(sellerOptions?.data as {id:string;code:string;name:string}[]|undefined)?.find(item=>item.id===sale.seller_id);
-  const returns=(returnsResult.data??[]) as {id:string;refund_method:string;refund_cents:number;reason:string;created_at:string}[];
+  const returns=(returnsResult.data??[]) as {id:string;voucher_code:string|null;credit_offset_cents:number|null;refund_method:string;refund_cents:number;reason:string;created_at:string}[];
+  const vouchers=returns.filter(r=>r.voucher_code);
+  const redemptions=vouchers.length?await supabase.from('sale_payments').select('voucher_return_id,amount_cents').eq('company_id',companyId).eq('branch_id',branchId).in('voucher_return_id',vouchers.map(r=>r.id)):null;
+  const attempts=demoEnabled()?await supabase.from('tender_attempts').select('reference,installments,method').eq('company_id',companyId).eq('branch_id',branchId).eq('sale_id',saleId):null;
+  if(attempts?.error||redemptions?.error)throw new Error('Não foi possível verificar os pagamentos e os vales.');
   const returnLines=returns.length?(await supabase.from('sale_return_lines').select('sale_line_id,quantity').in('return_id',returns.map(item=>item.id))).data??[]:[];
   const lines=(linesResult.data??[]).map(line=>({...line,returned:returnLines.filter(item=>item.sale_line_id===line.id).reduce((sum,item)=>sum+Number(item.quantity),0)}));
   return <main className="mx-auto max-w-[780px]">
@@ -51,17 +56,22 @@ export default async function SaleDetails({params}:{
     <article className="tr-card rounded-2xl border border-[#e3e9f1] bg-white p-6 print:border-0 print:p-0">
       <p className="text-xs font-bold uppercase tracking-[.16em] text-[#0065D1]">TR Control · Comprovante comercial</p>
       <h1 className="mt-2 text-2xl font-semibold">Venda {String(sale.id).slice(0,8).toUpperCase()}</h1>
-      <p className="mt-1 text-xs font-semibold text-[#b42318]">DOCUMENTO NÃO FISCAL</p>
+      <p className="mt-1 text-xs font-semibold text-[#b42318]">{demoEnabled()?'DEMONSTRAÇÃO · SEM COBRANÇA · ':''}DOCUMENTO NÃO FISCAL</p>
       <div className="mt-5 grid gap-2 text-sm sm:grid-cols-2"><p>Situação: <strong>{sale.status==='completed'?'Concluída':sale.status==='suspended'?'Suspensa':'Cancelada'}</strong></p><p>Data: {new Date(sale.completed_at??sale.created_at).toLocaleString('pt-BR')}</p><p>Cliente: {sale.customer_name??'Não identificado'}</p><p>Vendedor: {seller?`${seller.code} · ${seller.name}`:'Não atribuído'}</p><p>Identificador: <span className="break-all font-mono text-xs">{sale.id}</span></p></div>
       <h2 className="mt-7 border-b border-[#e3e9f1] pb-2 text-sm font-semibold">Itens</h2>
       <div className="divide-y divide-[#e3e9f1]">{lines.map(line=><div key={line.id} className="grid grid-cols-[1fr_auto] gap-2 py-3 text-sm"><div><strong>{line.product_name}</strong><p className="text-xs text-[#71809a]">{line.quantity} {line.unit} × {formatMoney(line.unit_price_cents)}{Number(line.discount_cents)>0?` · desconto ${formatMoney(line.discount_cents)}`:''}{line.returned>0?` · devolvido ${line.returned} ${line.unit}`:''}</p></div><strong>{formatMoney(line.total_cents)}</strong></div>)}</div>
       <div className="mt-4 space-y-2 border-t border-[#e3e9f1] pt-4 text-sm"><div className="flex justify-between"><span>Itens após descontos</span><span>{formatMoney(sale.subtotal_cents)}</span></div><div className="flex justify-between"><span>Desconto total</span><span>{formatMoney(sale.discount_cents)}</span></div><div className="flex justify-between"><span>Acréscimos</span><span>{formatMoney(sale.surcharge_cents)}</span></div><div className="flex justify-between text-lg font-bold"><span>Total</span><span>{formatMoney(sale.total_cents)}</span></div></div>
       <h2 className="mt-7 border-b border-[#e3e9f1] pb-2 text-sm font-semibold">Pagamentos registrados</h2>
       {(paymentsResult.data??[]).length?<div className="mt-3 space-y-2">{paymentsResult.data?.map((payment,index)=><div key={index} className="flex justify-between text-sm"><span>{paymentLabels[payment.method]??payment.method}</span><strong>{formatMoney(payment.amount_cents)}</strong></div>)}</div>:<p className="mt-3 text-sm text-[#71809a]">Venda ainda sem pagamento.</p>}
-      {returns.length>0&&<><h2 className="mt-7 border-b border-[#e3e9f1] pb-2 text-sm font-semibold">Devoluções</h2><div className="mt-3 space-y-2">{returns.map(item=><div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.reason} · {new Date(item.created_at).toLocaleString('pt-BR')}</span><strong>-{formatMoney(item.refund_cents)}</strong></div>)}</div></>}
+      {attempts?.data?.map(t=><p key={t.reference} className="mt-2 text-sm font-semibold text-blue-700">Simulação · {t.reference} · {t.installments}x</p>)}
+      {vouchers.map(v=><div key={v.id} className="mt-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-950">
+        <strong>Vale-troca · saldo {formatMoney(Number(v.refund_cents)-(redemptions?.data??[]).filter(p=>p.voucher_return_id===v.id).reduce((n,p)=>n+Number(p.amount_cents),0))}</strong>
+        <p>Informe este código no caixa da mesma filial.</p><code className="select-all break-all">{v.voucher_code}</code>
+      </div>)}
+      {returns.length>0&&<><h2 className="mt-7 border-b border-[#e3e9f1] pb-2 text-sm font-semibold">Devoluções</h2><div className="mt-3 space-y-2">{returns.map(item=><div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.reason} · {item.refund_method==='on_account'?`Abatimento ${formatMoney(item.credit_offset_cents)}, dinheiro ${formatMoney(item.refund_cents-Number(item.credit_offset_cents))}`:paymentLabels[item.refund_method]} · {new Date(item.created_at).toLocaleString('pt-BR')}</span><strong>-{formatMoney(item.refund_cents)}</strong></div>)}</div></>}
       <p className="mt-7 border-t border-[#e3e9f1] pt-3 text-xs text-[#71809a]">Registro comercial interno. Não substitui documento fiscal nem confirmação de instituição financeira.</p>
     </article>
-    {manager&&<ReturnPanel companyId={companyId} branchId={branchId} saleId={saleId} status={sale.status}
+    {manager&&<ReturnPanel demo={demoEnabled()} methods={(paymentsResult.data??[]).map(p=>p.method)} subtotal={Number(sale.subtotal_cents)} companyId={companyId} branchId={branchId} saleId={saleId} status={sale.status}
       lines={lines.map(line=>({id:line.id,product_name:line.product_name,unit:line.unit,quantity:Number(line.quantity),returned:line.returned,total_cents:Number(line.total_cents)}))}
       sessions={(sessionsResult.data??[]) as {id:string;register_name:string}[]} refunded={returns.reduce((sum,item)=>sum+Number(item.refund_cents),0)} total={Number(sale.total_cents)} local={process.env.TR_CONTROL_MODE==='local'}/>}
   </main>;
