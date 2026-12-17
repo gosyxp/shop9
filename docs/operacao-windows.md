@@ -87,6 +87,8 @@ $branch = Read-Host 'UUID da filial'
 & $node "$tools\lan-device.mjs" list $registry
 ```
 
+Para substituir a chave de uma estação, execute `& $node "$tools\lan-device.mjs" revoke $registry $station` e repita o cadastro com o mesmo UUID e **outro nome de arquivo** para a chave. Confirme que a antiga parou de funcionar. A gravação aguarda outros cadastros ou revogações por até dez segundos. Se houver uma interrupção e a pasta vazia `devices.json.lock` permanecer, verifique que nenhum comando de cadastro ou revogação está em execução antes de remover apenas essa pasta vazia. Preserve o cadastro e suas cópias.
+
 Ensaios em laboratório com duas máquinas e dados sintéticos
 
 | Situação | Evidência a registrar |

@@ -148,6 +148,13 @@ try {
   await assert.rejects(request('/echo', stationHeaders, 'GET', false), /certificate|self-signed/i);
   await revokeDevice(registryFile, stationId);
   assert.equal((await request('/echo', stationHeaders)).status, 401);
+  const replacement = path.join(evidence,'replacement.json');
+  await registerDevice(registryFile,{ stationId, name:'CAIXA-R14',branchId },replacement);
+  const nextPair = JSON.parse(await readFile(replacement,'utf8'));
+  assert.notEqual(nextPair.key,pair.key);
+  assert.equal((await request('/echo',stationHeaders)).status,401);
+  assert.equal((await request('/echo',{...stationHeaders,'X-TR-Control-Station-Key':nextPair.key})).status,200);
+  await revokeDevice(registryFile,stationId);
   for (let attempt = 0; attempt < 19; attempt++) await request('/echo', stationHeaders);
   assert.equal((await request('/echo', stationHeaders)).status, 429);
   console.log('Gateway LAN: TLS validado, Host/Origin, cadastro, revogação, rate limit, proxy e cookie Secure aprovados.');
