@@ -37,7 +37,7 @@ const groups: { title: string; items: Item[] }[] = [
     {label:'Movimentações',slug:'stock/movements'}, {label:'Inventário',slug:'stock/inventory'},
     {label:'Transferências',slug:'stock/transfers'}, {label:'Etiquetas',slug:'products/labels'},
   ] },
-  { title: 'Compras', items: [{label:'Compras e abastecimento',slug:'purchases'}, {label:'Importação de notas fiscais',slug:'nfe-imports'}] },
+  { title: 'Compras', items: [{label:'Compras e abastecimento',slug:'purchases'}, {label:'Leitor de notas fiscais',slug:'nfe-imports'}] },
   { title: 'Gestão', items: [
     {label:'Financeiro',slug:'finance',icon:CircleDollarSign}, {label:'Vendedores',slug:'salespeople',icon:Users},
     {label:'Relatórios',slug:'reports'}, {label:'Documentos fiscais',slug:'fiscal'},
@@ -116,7 +116,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
   const setAccess=(next:AccessibilityPreference)=>{setAccessibility(next);saveAccessibilityPreference(email,next);};
   const changeArea=(next:OperationalArea)=>{setArea(next);try{window.localStorage.setItem(`tr-control-area:${email}`,next);}catch{/* Session preference remains active. */}const home:Record<OperationalArea,string>={owner:base,seller:`${base}/commercial`,stock:`${base}/stock`,finance:`${base}/finance`,cash:`${base}/pos`};router.push(home[next]);};
   const searchTargets=[
-    ...(canManage?[{label:'Dashboard',href:base},{label:'Nova despesa',href:`${base}/finance#nova-despesa`},{label:'Pesquisar despesas',href:`${base}/finance#pesquisa-despesas`},{label:'Contas a pagar',href:`${base}/finance#contas`},{label:'Contas a receber',href:`${base}/finance#contas`},{label:'Financeiro',href:`${base}/finance`},{label:'Estoque',href:`${base}/stock`},{label:'Estoque baixo',href:`${base}/stock#reposicao`},{label:'Novo produto',href:`${base}/products/new`},{label:'Importar NF-e',href:`${base}/nfe-imports`},{label:'Compras',href:`${base}/purchases`},{label:'Relatórios',href:`${base}/reports`}]:[]),
+    ...(canManage?[{label:'Dashboard',href:base},{label:'Nova despesa',href:`${base}/finance#nova-despesa`},{label:'Pesquisar despesas',href:`${base}/finance#pesquisa-despesas`},{label:'Contas a pagar',href:`${base}/finance#contas`},{label:'Contas a receber',href:`${base}/finance#contas`},{label:'Financeiro',href:`${base}/finance`},{label:'Estoque',href:`${base}/stock`},{label:'Estoque baixo',href:`${base}/stock#reposicao`},{label:'Novo produto',href:`${base}/products/new`},{label:'Leitor de NF-e',href:`${base}/nfe-imports`},{label:'Compras',href:`${base}/purchases`},{label:'Relatórios',href:`${base}/reports`}]:[]),
     ...(canSell?[{label:'Nova venda',href:`${base}/pos`},{label:'Novo orçamento',href:`${base}/quotes`},{label:'Novo pedido',href:`${base}/orders/new`},{label:'Clientes',href:`${base}/commercial#clientes`},{label:'Minhas vendas',href:`${base}/commercial#atendimentos`},{label:'Produtos',href:`${base}/products`}]:[{label:'Produtos',href:`${base}/products`}]),
   ];
   const submitSearch=(value:string)=>{const href=resolveOperationalSearch(value,{base,canManage,canSell,targets:searchTargets});if(href)router.push(href);};
@@ -156,7 +156,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
       { label:'Estoque', href:`${base}/stock`, icon:Boxes, enabled:canManage },
       { label:'Financeiro', href:`${base}/finance`, icon:CircleDollarSign, enabled:canManage },
       { label:'Compras', href:`${base}/purchases`, icon:ShoppingCart, enabled:canManage },
-      { label:'Importar NF-e', href:`${base}/nfe-imports`, icon:FileText, enabled:canManage },
+      { label:'Leitor de NF-e', href:`${base}/nfe-imports`, icon:FileText, enabled:canManage },
       { label:'Documentos fiscais', href:`${base}/fiscal`, icon:FileText, enabled:canManage },
       { label:'Certificados', href:`${base}/fiscal/certificates`, icon:KeyRound, enabled:canManage },
       { label:'Relatórios', href:`${base}/reports`, icon:LayoutDashboard, enabled:canManage },
