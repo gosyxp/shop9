@@ -21,7 +21,7 @@ $files = foreach ($record in $records) {
     throw "Registro invalido no manifesto: $name"
   }
   $path = [IO.Path]::GetFullPath((Join-Path $root $name))
-  if (-not $path.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) { throw 'Caminho externo.' }
+  if (-not $path.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Caminho externo.' }
   $dir = Split-Path $path -Parent
   while (-not $directories.ContainsKey($dir)) {
     if ((Test-Path -LiteralPath $dir) -and (Get-Item -LiteralPath $dir -Force).LinkType) {

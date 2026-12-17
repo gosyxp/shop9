@@ -13,7 +13,7 @@ foreach ($record in $records) {
       $path -match '^app/\.env' -or $expected.ContainsKey($path)) {
     throw "Caminho inválido ou duplicado no manifesto: $path"
   }
-  $target = [IO.Path]::Combine($root, $path.Replace('/', '\'))
+  $target = Join-Path $root $path
   $file = [IO.FileInfo]::new($target)
   if (-not $file.Exists) { throw "Arquivo ausente: $path" }
   # OneDrive pode marcar um arquivo regular hidratado como ReparsePoint sem LinkType.

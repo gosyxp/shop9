@@ -1,5 +1,6 @@
 import 'server-only';
 import { spawn } from 'node:child_process';
+import { powerShell } from './powershell.mjs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { z } from 'zod';
@@ -25,17 +26,19 @@ const document=z.object({access_key:z.string().regex(/^\d{44}$/),supplier_name:z
 export async function parseNfeXml(bytes:Buffer){
   if(bytes.length<100||bytes.length>1048576)throw new Error('O XML deve ter entre 100 bytes e 1 MB.');
   const xml=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-  if(process.platform!=='win32')throw new Error('Leitura XML local disponível no Server Windows.');
   const script=path.join(process.cwd(),'scripts','Parse-NFe-Xml.ps1');
   const output=await new Promise<string>((resolve,reject)=>{
-    const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',script],
+    const child=spawn(powerShell,['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',script],
       {windowsHide:true,stdio:['pipe','pipe','pipe']});
     let stdout='',stderr='';
     const timer=setTimeout(()=>{child.kill();reject(new Error('Leitura XML excedeu o tempo permitido.'));},10000);
     child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
     child.stdout.on('data',(data:string)=>{stdout+=data;if(stdout.length>2097152)child.kill();});
     child.stderr.on('data',(data:string)=>{stderr+=data;if(stderr.length>8192)child.kill();});
-    child.on('error',error=>{clearTimeout(timer);reject(error);});
+    child.on('error',(error:NodeJS.ErrnoException)=>{
+    clearTimeout(timer);
+    reject(error.code === 'ENOENT' ? new Error('PowerShell indisponível para processar o XML.') : error);
+  });
     child.on('close',code=>{clearTimeout(timer);if(code===0)resolve(stdout);
       else reject(new Error(stderr.trim()||'XML inválido ou fora do formato NF-e.'));});
     child.stdin.end(xml,'utf8');
