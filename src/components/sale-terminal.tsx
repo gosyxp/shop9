@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useActionState, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -13,6 +13,7 @@ import { BrandMark } from '@/components/brand-mark';
 import { ThemeSelect } from '@/components/theme-select';
 import { readThemePreference, saveThemePreference, themePreferenceEvent, type ThemePreference } from '@/lib/theme-preference';
 import type { CashSession } from '@/components/cash-panel';
+import { exactProductCode } from '@/lib/pos-search';
 import { productPhotoUrl } from '@/lib/product-photo-url';
 import { demoProductPhoto } from '@/lib/demo-product-photo';
 
@@ -48,6 +49,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const [query,setQuery]=useState('');
   const [results,setResults]=useState<Product[]>([]);
   const [resultQuery,setResultQuery]=useState('');
+  const [pendingCode,setPendingCode]=useState('');
   const [searchError,setSearchError]=useState('');
   const [discount,setDiscount]=useState(moneyInput(initialDiscount));
   const [surcharge,setSurcharge]=useState(moneyInput(initialSurcharge));
@@ -144,7 +146,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const resetCart=useCallback(()=>{
     setCart([]);setDiscount('0,00');setSurcharge('0,00');setCustomer('');setCustomerId('');
     setSellerId(assignedSellerId??'');setDueAt('');setPayments([{method:'cash',amount:''}]);
-    setTendered('');setQuery('');setCustomerExpanded(false);setPriceCheck(false);
+    setTendered('');setPendingCode('');setQuery('');setCustomerExpanded(false);setPriceCheck(false);
     setCustomerQuery('');setMatches(null);setCustomerSearchError(false);
     setKey(crypto.randomUUID());searchRef.current?.focus();
   },[assignedSellerId]);
@@ -164,7 +166,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
         discount:()=>discountRef.current?.focus(),
         suspend:()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);},
         recover:()=>resumeRef.current?.setAttribute('open',''),
-        price:()=>{setPriceCheck(true);searchRef.current?.focus();},
+        price:()=>{setPendingCode('');setPriceCheck(true);searchRef.current?.focus();},
         complete:()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);},
       };
       const chosen=shortcutActions.find(name=>shortcuts[name]===event.key);
@@ -184,27 +186,41 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
       resetCart();
     });
   },[state.saleId,state.message,resetCart,resumeMissing,router,base]);
-  useEffect(()=>{
-    const controller=new AbortController();
-    const timer=setTimeout(async()=>{
-      try{
-        const params=new URLSearchParams({company:companyId,branch:branchId,q:query.trim(),page:'0'});
-        const response=await fetch(`/api/products/search?${params}`,{signal:controller.signal,cache:'no-store'});
-        if(!response.ok)throw new Error();
-        const body=await response.json() as {items:Product[]};
-        setResults(body.items);setResultQuery(query.trim());setActiveResult(0);setSearchError('');
-      }catch{if(!controller.signal.aborted)setSearchError('Pesquisa indisponível.');}
-    },query?180:0);
-    return()=>{clearTimeout(timer);controller.abort();};
-  },[companyId,branchId,query]);
   const add=(product:Product)=>{
     setCart(current=>{
       const exists=current.find(item=>item.id===product.id);
       return exists?current.map(item=>item.id===product.id?{...item,quantity:Number((item.quantity+1).toFixed(4))}:item)
         :[...current,{...product,quantity:1,discount:'0,00'}];
     });
-    setQuery('');setPriceCheck(false);searchRef.current?.focus();
+    setPendingCode('');setQuery('');setPriceCheck(false);searchRef.current?.focus();
   };
+  // Scanners often send Enter before the debounced response arrives. Never
+  // select a partial name from the previous results while waiting for a code.
+  const receiveSearch=useEffectEvent((term:string,items:Product[]|null)=>{
+    if(term!==query.trim())return;
+    setPendingCode('');
+    if(!items){setSearchError('Pesquisa indisponível.');return;}
+    setResults(items);setResultQuery(term);setActiveResult(0);setSearchError('');
+    if(term&&pendingCode===term&&!priceCheck){
+      const exact=exactProductCode(items,term);
+      if(exact)add(exact);
+      else if(items.length)setSearchError('Confira os resultados e selecione o produto.');
+    }
+  });
+  useEffect(()=>{
+    const controller=new AbortController();
+    const term=query.trim();
+    const timer=setTimeout(async()=>{
+      try{
+        const params=new URLSearchParams({company:companyId,branch:branchId,q:term,page:'0'});
+        const response=await fetch(`/api/products/search?${params}`,{signal:controller.signal,cache:'no-store'});
+        if(!response.ok)throw new Error();
+        const body=await response.json() as {items:Product[]};
+        if(!controller.signal.aborted)receiveSearch(term,body.items);
+      }catch{if(!controller.signal.aborted)receiveSearch(term,null);}
+    },term?180:0);
+    return()=>{clearTimeout(timer);controller.abort();};
+  },[companyId,branchId,query]);
   const lineBases=useMemo(()=>cart.map(item=>lineAmountCents(item.quantity,item.sale_price_cents)??0),[cart]);
   const lineTotals=useMemo(()=>cart.map((item,index)=>
     Math.max(0,lineBases[index]-(toCents(item.discount)??0))),[cart,lineBases]);
@@ -240,13 +256,25 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     const rank=(name:string)=>{const index=bakeryOrder.indexOf(fold(name));return index<0?bakeryOrder.length:index;};
     return rank(a.name)-rank(b.name);
   });
+  const submitProductSearch=()=>{
+    const term=query.trim();
+    if(!term||priceCheck)return;
+    const ready=resultQuery===term;
+    const exact=exactProductCode(visibleResults,term);
+    if(!ready&&!searchError){
+      setPendingCode(term);
+      return;
+    }
+    const chosen=exact??(ready?visibleResults[activeResult]:undefined);
+    if(chosen)add(chosen);
+  };
   const categories=['Todos',...new Set(results.map(product=>product.category).filter((value):value is string=>!!value))];
   const lockedCustomer=!!resumeId&&!!initialCustomerId;
   const lockedSeller=!!resumeId&&!!initialSellerId;
   const [priceConfirmed,setPriceConfirmed]=useState(false);
   const adjustments=cart.filter(item=>item.previousPrice!==undefined);
   const unavailable=cart.filter(item=>item.unavailable);
-  const completeAllowed=unavailable.length===0&&(!adjustments.length||priceConfirmed)&&(!resumeMissing||!!state.saleId)&&!!activeSessionId&&validCart&&!pending&&!!key&&paymentsPayload.every(payment=>payment.amount_cents>0)&&paymentTotal===total&&received>=cashPart&&(!payments.some(payment=>payment.method==='on_account')||!!customerId&&!!dueAt);
+  const completeAllowed=!pendingCode&&unavailable.length===0&&(!adjustments.length||priceConfirmed)&&(!resumeMissing||!!state.saleId)&&!!activeSessionId&&validCart&&!pending&&!!key&&paymentsPayload.every(payment=>payment.amount_cents>0)&&paymentTotal===total&&received>=cashPart&&(!payments.some(payment=>payment.method==='on_account')||!!customerId&&!!dueAt);
   const toggleFavorite=(id:string)=>setFavorites(current=>{const next=current.includes(id)?current.filter(value=>value!==id):[...current,id];localStorage.setItem(`tr-pos-favorites:${companyId}:${branchId}`,JSON.stringify(next));return next;});
   const photoFor=(product:Product)=>product.has_photo?productPhotoUrl(companyId,branchId,product.id):demo?demoProductPhoto(product.name):null;
   const setMode=(mode:'express'|'classic'|'touch')=>{setDisplay(mode);localStorage.setItem(`tr-pos-display:${companyId}`,mode);searchRef.current?.focus();};
@@ -265,8 +293,8 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const contingencyEligible=completeAllowed&&!resumeId&&!resumeMissing&&!dueAt&&payments.length===1
     &&payments[0].method==='cash'&&lineDiscounts===0&&toCents(discount)===0;
   const referenceMode=appearance==='dark'&&display==='classic';
-  const footerActions=<footer className="pos-footer"><button type="button" className="pos-footer-complete" onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}} disabled={!completeAllowed}><Check size={24}/>Finalizar venda <kbd>{shortcuts.complete}</kbd></button><button type="button" onClick={newSale}><Plus size={21}/>Nova venda <kbd>{shortcuts.new}</kbd></button><button type="button" onClick={()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);}} disabled={!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={21}/>Suspender <kbd>{shortcuts.suspend}</kbd></button><details ref={resumeRef}><summary><RotateCcw size={21}/>Recuperar <kbd>{shortcuts.recover}</kbd></summary><div>{suspendedSales.length?suspendedSales.map(sale=><Link href={`${base}/pos?resume=${sale.id}${display==='classic'?'&commercial=1':''}`} key={sale.id}
-          onClick={event=>{if(cart.length&&!window.confirm('Descartar o carrinho atual e recuperar a venda?'))event.preventDefault();}}>{new Date(sale.created_at).toLocaleString('pt-BR')} · {formatMoney(sale.total_cents)}</Link>):<p>Nenhuma venda suspensa disponível.</p>}</div></details><button type="button" onClick={()=>{setPriceCheck(true);searchRef.current?.focus();}}><Search size={21}/>Consultar preço <kbd>{shortcuts.price}</kbd></button>{recentSaleId?<Link className="pos-footer-receipt" href={`${base}/pos/sales/${recentSaleId}`}><ReceiptText size={21}/>Imprimir comprovante</Link>:<button type="button" disabled title="Disponível após concluir a venda"><ReceiptText size={21}/>Imprimir comprovante</button>}<details className="pos-shortcuts"><summary>Atalhos</summary><div>{shortcutActions.map(name=><label key={name}>{shortcutNames[name]}<select value={shortcuts[name]} onChange={event=>updateShortcut(name,event.target.value)}>{allowedShortcuts.map(key=><option key={key} value={key}>{key}</option>)}</select></label>)}<button type="button" onClick={()=>{setShortcuts(defaultShortcuts);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(defaultShortcuts));setShortcutError('');}}>Restaurar padrão</button>{shortcutError&&<p role="alert">{shortcutError}</p>}</div></details></footer>;
+  const footerActions=<footer className="pos-footer"><button type="button" className="pos-footer-complete" onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}} disabled={!completeAllowed}><Check size={24}/>Finalizar venda <kbd>{shortcuts.complete}</kbd></button><button type="button" onClick={newSale}><Plus size={21}/>Nova venda <kbd>{shortcuts.new}</kbd></button><button type="button" onClick={()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);}} disabled={!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={21}/>Suspender <kbd>{shortcuts.suspend}</kbd></button><details ref={resumeRef}><summary><RotateCcw size={21}/>Recuperar <kbd>{shortcuts.recover}</kbd></summary><div>{suspendedSales.length?suspendedSales.map(sale=><Link href={`${base}/pos?resume=${sale.id}${display==='classic'?'&commercial=1':''}`} key={sale.id}
+          onClick={event=>{if(cart.length&&!window.confirm('Descartar o carrinho atual e recuperar a venda?'))event.preventDefault();}}>{new Date(sale.created_at).toLocaleString('pt-BR')} · {formatMoney(sale.total_cents)}</Link>):<p>Nenhuma venda suspensa disponível.</p>}</div></details><button type="button" onClick={()=>{setPendingCode('');setPriceCheck(true);searchRef.current?.focus();}}><Search size={21}/>Consultar preço <kbd>{shortcuts.price}</kbd></button>{recentSaleId?<Link className="pos-footer-receipt" href={`${base}/pos/sales/${recentSaleId}`}><ReceiptText size={21}/>Imprimir comprovante</Link>:<button type="button" disabled title="Disponível após concluir a venda"><ReceiptText size={21}/>Imprimir comprovante</button>}<details className="pos-shortcuts"><summary>Atalhos</summary><div>{shortcutActions.map(name=><label key={name}>{shortcutNames[name]}<select value={shortcuts[name]} onChange={event=>updateShortcut(name,event.target.value)}>{allowedShortcuts.map(key=><option key={key} value={key}>{key}</option>)}</select></label>)}<button type="button" onClick={()=>{setShortcuts(defaultShortcuts);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(defaultShortcuts));setShortcutError('');}}>Restaurar padrão</button>{shortcutError&&<p role="alert">{shortcutError}</p>}</div></details></footer>;
   return <section ref={posRef} className={`pos-experience ${appearance==='dark'?'pos-dark':''} ${appearance==='legacy'?'pos-legacy':''} ${display==='touch'?'pos-touch':display==='express'?'pos-express':'pos-classic-quick'} ${customerExpanded?'pos-customer-open':''} ${referenceMode?'pos-ref':''}`}>
     {display==='express'&&<header className="pos-express-topbar">
       <Link href={base} className="pos-express-brand" aria-label="TR Control · abrir painel"><Image src={appearance==='dark'?'/brand/tr-control-dark.svg':'/brand/tr-control-light.svg'} alt="TR Control" width={330} height={92} loading="eager"/></Link>
@@ -321,13 +349,20 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
         {display==='express'&&<div className="pos-express-title"><ShoppingBag size={30}/><h1>Venda Rápida</h1>
           <button type="button" className="ml-auto rounded-lg border px-3 py-2 text-sm font-semibold" onClick={()=>setMode('classic')}>PDV Comercial</button></div>}
         {(display!=='express'||openSessions.length!==1)&&<label className="pos-session-select">Caixa aberto<select value={activeSessionId} onChange={event=>setSessionId(event.target.value)}><option value="">Selecione um caixa</option>{openSessions.map(session=><option key={session.id} value={session.id}>{session.register_name}</option>)}</select></label>}
-        <label className="pos-search"><Barcode size={22}/><input ref={searchRef} value={query} onChange={event=>{setQuery(event.target.value);setFavoriteOnly(false);}} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();setActiveResult(value=>Math.min(value+1,visibleResults.length-1));}if(event.key==='ArrowUp'){event.preventDefault();setActiveResult(value=>Math.max(value-1,0));}if(event.key==='Enter'){event.preventDefault();const exact=visibleResults.find(item=>item.barcode===query.trim()||item.sku===query.trim()||item.internal_code===query.trim());const chosen=exact??visibleResults[activeResult];if(chosen&&!priceCheck)add(chosen);}}} aria-label="Pesquisar produto, código ou código de barras" placeholder={display==='express'?'Digite o produto, código ou leia o código de barras...':'Nome, prefixo, código, barras, marca ou categoria'}/><kbd>{shortcuts.search}</kbd><Search size={19}/></label>
+        <label className="pos-search"><Barcode size={22}/><input ref={searchRef} value={query} onChange={event=>{
+          setPendingCode('');setSearchError('');setActiveResult(0);setQuery(event.target.value);setFavoriteOnly(false);
+        }} onKeyDown={event=>{
+          if(event.key==='ArrowDown'){event.preventDefault();setActiveResult(value=>Math.max(0,Math.min(value+1,9,visibleResults.length-1)));}
+          if(event.key==='ArrowUp'){event.preventDefault();setActiveResult(value=>Math.max(value-1,0));}
+          if(event.key==='Enter'){event.preventDefault();if(!event.repeat)submitProductSearch();}
+        }} aria-label="Pesquisar produto, código ou código de barras" placeholder={display==='express'?'Digite o produto, código ou leia o código de barras...':'Nome, prefixo, código, barras, marca ou categoria'}/><kbd>{shortcuts.search}</kbd><Search size={19}/></label>
+        {pendingCode&&<p role="status" className="mt-2 text-xs">Conferindo o código do produto…</p>}
         {searchError&&<p role="alert" className="mt-2 text-xs text-[#b42318]">{searchError}</p>}
         {priceCheck&&<p className="pos-price-note">Consulta de preço ativa. Para incluir um produto, use o botão Adicionar.</p>}
-        {query&&<div className="pos-results" role="listbox" aria-label="Resultados de produtos">{visibleResults.slice(0,10).map((product,index)=><div key={product.id} className={activeResult===index?'selected':''} role="option" aria-selected={activeResult===index}><span className="pos-result-photo">{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={48} height={48} alt=""/>:<Package size={23}/>}</span><button type="button" onClick={()=>priceCheck?setActiveResult(index):add(product)}><strong>{product.name}</strong><small>{product.sku??product.internal_code??product.barcode??'Sem código'} · {product.brand??product.category??'Catálogo'} · Estoque {product.stock??0} {product.unit}</small></button><strong>{formatMoney(product.sale_price_cents)}</strong>{priceCheck&&<button type="button" onClick={()=>add(product)}>Adicionar</button>}</div>)}{!visibleResults.length&&<p>Nenhum produto encontrado nesta filial.</p>}</div>}
-        {(display==='classic'||display==='express')&&<div className="pos-classic-discovery"><div className="pos-classic-categories"><button type="button" className={!query&&!favoriteOnly?'active':''} onClick={()=>{setQuery('');setFavoriteOnly(false);}}>Todos</button><button type="button" disabled title="Ranking de vendas ainda não disponível">Mais vendidos</button><button type="button" disabled title="Promoções ainda não cadastradas">Promoções</button><button type="button" className={favoriteOnly?'active':''} onClick={()=>setFavoriteOnly(value=>!value)}><Star size={16}/> Favoritos</button></div><div className="pos-classic-featured"><div>{visibleResults.slice(0,8).map((product,index)=><div className="pos-quick-tile" key={product.id}><button type="button" className="pos-quick-favorite" onClick={()=>toggleFavorite(product.id)} aria-label={favorites.includes(product.id)?`Remover ${product.name} dos favoritos`:`Favoritar ${product.name}`}><Star size={17} fill={favorites.includes(product.id)?'currentColor':'none'}/></button><button type="button" className="pos-quick-product" onClick={()=>add(product)}>{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={160} height={112} alt="" className="pos-feature-photo" loading={index===0?"eager":"lazy"}/>:<span className="pos-feature-icon">{fold(product.name).includes('cafe')?<Coffee size={43}/>:fold(product.name).includes('leite')?<Milk size={43}/>:fold(product.name).includes('agua')?<Droplets size={43}/>:<Package size={43}/>}</span>}<strong>{product.name}</strong><small>{display==='express'?`(${product.unit.toLowerCase()})`:`Cód. ${product.sku??product.internal_code??'—'}`}</small><b>{formatMoney(product.sale_price_cents)}</b><em>Estoque: {product.stock??0} {product.unit}</em></button></div>)}</div>{favoriteOnly&&!visibleResults.length&&<p>Marque produtos na estrela para exibir seus favoritos.</p>}</div></div>}
+        {query&&<div className="pos-results" role="listbox" aria-label="Resultados de produtos">{visibleResults.slice(0,10).map((product,index)=><div key={product.id} className={activeResult===index?'selected':''} role="option" aria-selected={activeResult===index}><span className="pos-result-photo">{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={48} height={48} alt=""/>:<Package size={23}/>}</span><button type="button" onClick={()=>priceCheck?setActiveResult(index):add(product)}><strong>{product.name}</strong><small>{product.sku??product.internal_code??product.barcode??'Sem código'} · {product.brand??product.category??'Catálogo'} · Estoque {product.stock??0} {product.unit}</small></button><strong>{formatMoney(product.sale_price_cents)}</strong>{priceCheck&&<button type="button" onClick={()=>add(product)}>Adicionar</button>}</div>)}{!visibleResults.length&&!pendingCode&&resultQuery===query.trim()&&<p>Nenhum produto encontrado nesta filial.</p>}</div>}
+        {(display==='classic'||display==='express')&&<div className="pos-classic-discovery"><div className="pos-classic-categories"><button type="button" className={!query&&!favoriteOnly?'active':''} onClick={()=>{setPendingCode('');setQuery('');setFavoriteOnly(false);}}>Todos</button><button type="button" disabled title="Ranking de vendas ainda não disponível">Mais vendidos</button><button type="button" disabled title="Promoções ainda não cadastradas">Promoções</button><button type="button" className={favoriteOnly?'active':''} onClick={()=>setFavoriteOnly(value=>!value)}><Star size={16}/> Favoritos</button></div><div className="pos-classic-featured"><div>{visibleResults.slice(0,8).map((product,index)=><div className="pos-quick-tile" key={product.id}><button type="button" className="pos-quick-favorite" onClick={()=>toggleFavorite(product.id)} aria-label={favorites.includes(product.id)?`Remover ${product.name} dos favoritos`:`Favoritar ${product.name}`}><Star size={17} fill={favorites.includes(product.id)?'currentColor':'none'}/></button><button type="button" className="pos-quick-product" onClick={()=>add(product)}>{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={160} height={112} alt="" className="pos-feature-photo" loading={index===0?"eager":"lazy"}/>:<span className="pos-feature-icon">{fold(product.name).includes('cafe')?<Coffee size={43}/>:fold(product.name).includes('leite')?<Milk size={43}/>:fold(product.name).includes('agua')?<Droplets size={43}/>:<Package size={43}/>}</span>}<strong>{product.name}</strong><small>{display==='express'?`(${product.unit.toLowerCase()})`:`Cód. ${product.sku??product.internal_code??'—'}`}</small><b>{formatMoney(product.sale_price_cents)}</b><em>Estoque: {product.stock??0} {product.unit}</em></button></div>)}</div>{favoriteOnly&&!visibleResults.length&&<p>Marque produtos na estrela para exibir seus favoritos.</p>}</div></div>}
         {display==='express'&&<button type="button" className="pos-express-all-products" onClick={()=>setMode('touch')}><LayoutGrid size={22}/>Ver todos os produtos</button>}
-        {display==='touch'&&<div className="pos-touch-catalog"><div className="pos-categories"><button type="button" className={favoriteOnly?'active':''} onClick={()=>setFavoriteOnly(!favoriteOnly)}><Star size={16}/> Favoritos</button>{categories.map(name=><button type="button" key={name} className={!favoriteOnly&&name==='Todos'?'active':''} onClick={()=>{setFavoriteOnly(false);setQuery(name==='Todos'?'':name);}}>{name}</button>)}</div><div className="pos-product-grid">{visibleResults.slice(0,12).map(product=><div key={product.id} className="pos-product-tile"><button type="button" className="pos-favorite" aria-label={favorites.includes(product.id)?`Remover ${product.name} dos favoritos`:`Favoritar ${product.name}`} onClick={()=>toggleFavorite(product.id)}><Star size={17} fill={favorites.includes(product.id)?'currentColor':'none'}/></button><button type="button" onClick={()=>add(product)}>{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={144} height={100} alt="" className="pos-touch-photo"/>:<span>{product.name.slice(0,2).toUpperCase()}</span>}<small>{product.sku??product.internal_code??'—'}</small><strong>{product.name}</strong><b>{formatMoney(product.sale_price_cents)}</b><em>Estoque: {product.stock??0} {product.unit}</em></button></div>)}</div>{favoriteOnly&&!visibleResults.length&&<p>Pesquise produtos e toque na estrela para marcar favoritos desta filial.</p>}</div>}
+        {display==='touch'&&<div className="pos-touch-catalog"><div className="pos-categories"><button type="button" className={favoriteOnly?'active':''} onClick={()=>setFavoriteOnly(!favoriteOnly)}><Star size={16}/> Favoritos</button>{categories.map(name=><button type="button" key={name} className={!favoriteOnly&&name==='Todos'?'active':''} onClick={()=>{setPendingCode('');setFavoriteOnly(false);setQuery(name==='Todos'?'':name);}}>{name}</button>)}</div><div className="pos-product-grid">{visibleResults.slice(0,12).map(product=><div key={product.id} className="pos-product-tile"><button type="button" className="pos-favorite" aria-label={favorites.includes(product.id)?`Remover ${product.name} dos favoritos`:`Favoritar ${product.name}`} onClick={()=>toggleFavorite(product.id)}><Star size={17} fill={favorites.includes(product.id)?'currentColor':'none'}/></button><button type="button" onClick={()=>add(product)}>{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={144} height={100} alt="" className="pos-touch-photo"/>:<span>{product.name.slice(0,2).toUpperCase()}</span>}<small>{product.sku??product.internal_code??'—'}</small><strong>{product.name}</strong><b>{formatMoney(product.sale_price_cents)}</b><em>Estoque: {product.stock??0} {product.unit}</em></button></div>)}</div>{favoriteOnly&&!visibleResults.length&&<p>Pesquise produtos e toque na estrela para marcar favoritos desta filial.</p>}</div>}
       </div><div className="pos-cart"><div className="pos-cart-title"><div><small>{display==='express'?'CARRINHO':'ITENS DA VENDA'}</small><h2>{display==='express'?'Itens da Venda':'Carrinho'} <span>{cart.length} {cart.length===1?'produto':'produtos'}</span></h2></div><button type="button" onClick={newSale}>{display==='express'?<Trash2 size={16}/>:<Plus size={16}/>} {display==='express'?'Limpar':'Nova venda'} <kbd>{shortcuts.new}</kbd></button></div>
         {display!=='express'&&<div className="pos-cart-head"><span>Código</span><span>Produto</span><span>Qtde</span><span>Estoque</span><span>Unitário</span><span>Desc.</span><span>Subtotal</span><span></span></div>}
         {cart.length?cart.map((item,index)=>{
@@ -341,7 +376,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
             <button type="button" className="pos-express-remove" aria-label={`Remover ${item.name}`} onClick={()=>setCart(current=>current.filter(p=>p.id!==item.id))}><Trash2 size={20}/></button>
           </div>:<div key={item.id} className="pos-cart-row"><span className="pos-code">{item.sku??item.internal_code??item.barcode??'—'}</span><span className="pos-item"><strong>{item.name}</strong><small>{item.brand??item.category??item.unit}</small></span><label><small>Qtde</small><input ref={index===0?quantityRef:undefined} aria-label={`Quantidade de ${item.name}`} type="number" min="0.0001" step="0.0001" value={item.quantity} onChange={event=>setQuantity(Number(event.target.value))}/></label><span className="pos-stock">{item.stock===undefined?'—':item.stock} {item.unit}</span><span>{formatMoney(item.sale_price_cents)}</span><label><small>Desc.</small><input aria-label={`Desconto de ${item.name}`} inputMode="decimal" value={item.discount} onChange={event=>setCart(current=>current.map(p=>p.id===item.id?{...p,discount:event.target.value}:p))}/></label><strong>{formatMoney(lineTotals[index])}</strong><button type="button" aria-label={`Remover ${item.name}`} onClick={()=>setCart(current=>current.filter(p=>p.id!==item.id))}><Trash2 size={16}/></button></div>;
         }):<div className="pos-cart-empty"><ShoppingBag size={30}/><strong>A venda começa aqui</strong><p>Digite um código, use o leitor ou selecione um produto.</p></div>}
-        <div className="pos-cart-foot"><span><ShoppingBag size={18}/> {cart.length} {cart.length===1?'item':'itens'} · {quantityTotal.toLocaleString('pt-BR',{maximumFractionDigits:4})} unidades</span><div><button type="button" onClick={()=>quantityRef.current?.focus()}>Quantidade · {shortcuts.quantity}</button><button type="button" onClick={()=>discountRef.current?.focus()}>Desconto · {shortcuts.discount}</button><button type="button" onClick={()=>{setPriceCheck(true);searchRef.current?.focus();}}>Preço · {shortcuts.price}</button></div></div></div>
+        <div className="pos-cart-foot"><span><ShoppingBag size={18}/> {cart.length} {cart.length===1?'item':'itens'} · {quantityTotal.toLocaleString('pt-BR',{maximumFractionDigits:4})} unidades</span><div><button type="button" onClick={()=>quantityRef.current?.focus()}>Quantidade · {shortcuts.quantity}</button><button type="button" onClick={()=>discountRef.current?.focus()}>Desconto · {shortcuts.discount}</button><button type="button" onClick={()=>{setPendingCode('');setPriceCheck(true);searchRef.current?.focus();}}>Preço · {shortcuts.price}</button></div></div></div>
       {referenceMode&&footerActions}</div><div className="pos-right-stack"><form ref={formRef} action={action} className="pos-checkout">
         <input type="hidden" name="company_id" value={companyId}/><input type="hidden" name="branch_id" value={branchId}/>
         <input type="hidden" name="session_id" value={activeSessionId}/><input type="hidden" name="request_key" value={key}/>
@@ -364,7 +399,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
         </div>
         {cart.length>0&&!validCart&&<p role="alert" className="pos-payment-alert">Confira as quantidades e os descontos. O total deve ser positivo.</p>}
         {state.error&&<p role="alert" className="pos-payment-alert">{state.error}</p>}
-        <div className="pos-checkout-actions" id="pos-finalize"><button ref={suspendRef} name="mode" value="suspend" disabled={!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={17}/> Suspender <kbd>{shortcuts.suspend}</kbd></button><button ref={completeRef} name="mode" value="complete" disabled={!completeAllowed}><Check size={19}/>{pending?'Registrando...':'Finalizar venda'} <kbd>{shortcuts.complete}</kbd></button></div>
+        <div className="pos-checkout-actions" id="pos-finalize"><button ref={suspendRef} name="mode" value="suspend" disabled={!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={17}/> Suspender <kbd>{shortcuts.suspend}</kbd></button><button ref={completeRef} name="mode" value="complete" disabled={!completeAllowed}><Check size={19}/>{pending?'Registrando...':'Finalizar venda'} <kbd>{shortcuts.complete}</kbd></button></div>
         {enabled&&<div style={{gridColumn:'1/-1',order:5}}>
           <OfflineCashSale enabled={enabled} companyId={companyId} branchId={branchId} operatorId={operatorId}
             sessionId={activeSessionId} requestKey={key} eligible={contingencyEligible}
