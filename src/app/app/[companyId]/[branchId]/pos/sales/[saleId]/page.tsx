@@ -27,7 +27,7 @@ export default async function SaleDetails({params}:{
       .eq('company_id',companyId).eq('branch_id',branchId).eq('sale_id',saleId),
     supabase.from('sale_payments').select('method,amount_cents,recorded_at')
       .eq('company_id',companyId).eq('branch_id',branchId).eq('sale_id',saleId),
-    supabase.from('sale_returns').select('id,refund_method,refund_cents,reason,created_at,voucher_code,credit_offset_cents')
+    supabase.from('sale_returns').select('id,refund_method,refund_cents,reason,created_at,voucher_code,credit_offset_cents,electronic_cents')
       .eq('company_id',companyId).eq('branch_id',branchId).eq('sale_id',saleId).order('created_at'),
     manager?supabase.from('cash_sessions').select('id,register_name').eq('company_id',companyId)
       .eq('branch_id',branchId).eq('status','open'):Promise.resolve({data:[],error:null}),
@@ -40,7 +40,16 @@ export default async function SaleDetails({params}:{
   const sellerOptions=sale.seller_id?(await supabase.rpc('salesperson_options',{p_company_id:companyId,p_branch_id:branchId})):null;
   if(sellerOptions?.error)throw new Error('Não foi possível carregar o vendedor da venda.');
   const seller=(sellerOptions?.data as {id:string;code:string;name:string}[]|undefined)?.find(item=>item.id===sale.seller_id);
-  const returns=(returnsResult.data??[]) as {id:string;voucher_code:string|null;credit_offset_cents:number|null;refund_method:string;refund_cents:number;reason:string;created_at:string}[];
+  const returns=(returnsResult.data??[]) as {id:string;voucher_code:string|null;electronic_cents:number|null;credit_offset_cents:number|null;refund_method:string;refund_cents:number;reason:string;created_at:string}[];
+  const electronicBalance:Record<string,number>={};
+  for(const payment of paymentsResult.data??[]){
+    if(['pix','credit_card','debit_card'].includes(payment.method))
+      electronicBalance[payment.method]=(electronicBalance[payment.method]??0)+Number(payment.amount_cents);
+  }
+  for(const r of returns){
+    if(Object.hasOwn(electronicBalance,r.refund_method))
+      electronicBalance[r.refund_method]-=Number(r.electronic_cents??r.refund_cents);
+  }
   const vouchers=returns.filter(r=>r.voucher_code);
   const redemptions=vouchers.length?await supabase.from('sale_payments').select('voucher_return_id,amount_cents').eq('company_id',companyId).eq('branch_id',branchId).in('voucher_return_id',vouchers.map(r=>r.id)):null;
   const attempts=demoEnabled()?await supabase.from('tender_attempts').select('reference,installments,method').eq('company_id',companyId).eq('branch_id',branchId).eq('sale_id',saleId):null;
@@ -81,10 +90,12 @@ export default async function SaleDetails({params}:{
         <strong>Vale-troca · saldo {formatMoney(Number(v.refund_cents)-(redemptions?.data??[]).filter(p=>p.voucher_return_id===v.id).reduce((n,p)=>n+Number(p.amount_cents),0))}</strong>
         <p>Informe este código no caixa da mesma filial.</p><code className="select-all break-all">{v.voucher_code}</code>
       </div>)}
-      {returns.length>0&&<><h2 className="mt-7 border-b border-[#e3e9f1] pb-2 text-sm font-semibold">Devoluções</h2><div className="mt-3 space-y-2">{returns.map(item=><div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.reason} · {item.refund_method==='on_account'?`Abatimento ${formatMoney(item.credit_offset_cents)}, dinheiro ${formatMoney(item.refund_cents-Number(item.credit_offset_cents))}`:paymentLabels[item.refund_method]} · {new Date(item.created_at).toLocaleString('pt-BR')}</span><strong>-{formatMoney(item.refund_cents)}</strong></div>)}</div></>}
+      {returns.length>0&&<><h2 className="mt-7 border-b border-[#e3e9f1] pb-2 text-sm font-semibold">Devoluções</h2><div className="mt-3 space-y-2">{returns.map(item=><div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.reason} · {item.refund_method==='on_account'?`Abatimento ${formatMoney(item.credit_offset_cents)}, dinheiro ${formatMoney(item.refund_cents-Number(item.credit_offset_cents))}`:item.electronic_cents&&Number(item.electronic_cents)<Number(item.refund_cents)?
+        `${paymentLabels[item.refund_method]} ${formatMoney(item.electronic_cents)}, dinheiro ${formatMoney(item.refund_cents-Number(item.electronic_cents))}`:
+        paymentLabels[item.refund_method]} · {new Date(item.created_at).toLocaleString('pt-BR')}</span><strong>-{formatMoney(item.refund_cents)}</strong></div>)}</div></>}
       <p className="mt-7 border-t border-[#e3e9f1] pt-3 text-xs text-[#71809a]">Registro comercial interno. Não substitui documento fiscal nem confirmação de instituição financeira.</p>
     </article>
-    {manager&&<ReturnPanel demo={demoEnabled()} methods={(paymentsResult.data??[]).map(p=>p.method)} subtotal={Number(sale.subtotal_cents)} companyId={companyId} branchId={branchId} saleId={saleId} status={sale.status}
+    {manager&&<ReturnPanel key={saleId+returns.length} electronicBalance={electronicBalance} demo={demoEnabled()} methods={(paymentsResult.data??[]).map(p=>p.method)} subtotal={Number(sale.subtotal_cents)} companyId={companyId} branchId={branchId} saleId={saleId} status={sale.status}
       lines={lines.map(line=>({id:line.id,product_name:line.product_name,unit:line.unit,quantity:Number(line.quantity),returned:line.returned,total_cents:Number(line.total_cents)}))}
       sessions={(sessionsResult.data??[]) as {id:string;register_name:string}[]} refunded={returns.reduce((sum,item)=>sum+Number(item.refund_cents),0)} total={Number(sale.total_cents)} local={process.env.TR_CONTROL_MODE==='local'}/>}
   </main>;

@@ -65,5 +65,28 @@ try{
   await charge(mixed,'approved',id);
   const sale=await charge(mixed,'post',id);
   assert.equal((await rows('select id from sale_payments where sale_id=$1',[sale.sale_id])).length,2);
+  const mixedLine=(await one('select id from sale_lines where sale_id=$1',[sale.sale_id])).id;
+  const reversalKey=uuid();
+  const reverse=(q,cash=null,key=reversalKey)=>rows("select return_sale($1,$2,'pix',$3,$4,'Retorno misto',$5)",[
+    sale.sale_id,JSON.stringify([{sale_line_id:mixedLine,quantity:q}]),q*980,cash,key]);
+  await assert.rejects(reverse(2),/open cash session/);
+  assert.equal(await stock(),initial-2);
+  await reverse(1,null,uuid());await reverse(1,session);await reverse(1,session);
+  const entry=await one('select id,electronic_cents,refund_cents from sale_returns where request_key=$1',[reversalKey]);
+  assert.equal(Number(entry.refund_cents),980);assert.equal(Number(entry.electronic_cents),480);
+  const movements=await rows(`select t.delta_cents cents,a.kind from financial_transactions t join financial_entries e on e.id=t.entry_id
+    join financial_accounts a on a.id=t.account_id where e.sale_return_id=$1 order by a.kind`,[entry.id]);
+  assert.deepEqual(movements.map(m=>[m.kind,Number(m.cents)]),[['bank',-480],['cash',-500]]);
+  assert.equal(Number((await one("select delta_cents from cash_movements where request_key=$1 and kind='refund_cash'",[entry.id])).delta_cents),-500);
+  assert.equal(await stock(),initial);
+  const all={...mixed,p_request_key:uuid()};
+  const next=await charge(all,'begin');await charge(all,'approved',next.id);
+  const full=await charge(all,'post',next.id);
+  const sold=await one('select id from sale_lines where sale_id=$1',[full.sale_id]);
+  const fullKey=uuid();
+  await rows("select return_sale($1,$2,'pix',1960,$3,'Estorno e caixa juntos',$4)",[
+    full.sale_id,JSON.stringify([{sale_line_id:sold.id,quantity:2}]),session,fullKey]);
+  assert.equal(Number((await one('select electronic_cents from sale_returns where request_key=$1',[fullKey])).electronic_cents),1460);
+  assert.equal(await stock(),initial);
   console.log('Pix, cartões, misto, duplicata, recusa, cancelamento, expiração, crédito bancário, devoluções e bloqueio de produção OK.');
 }finally{await db.close()}

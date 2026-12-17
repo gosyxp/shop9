@@ -162,7 +162,10 @@ export async function returnSale(_previous:PosState,form:FormData):Promise<PosSt
   if(['pix','credit_card','debit_card'].includes(v.refund_method)&&!demoEnabled())
     return {error:'Estorno eletrônico ainda não possui confirmação integrada do provedor.'};
   if(refund===null||refund<=0)return {error:'Informe o valor devolvido.'};
-  const lines=[...form.entries()].filter(([key])=>key.startsWith('quantity:')).map(([key,value])=>({
+  const fields=[...form.entries()].filter(([key])=>key.startsWith('quantity:'));
+  if(fields.some(([,value])=>typeof value!=='string'||(value.trim()&&!/^\d{1,9}(?:[,.]\d{1,4})?$/.test(value.trim()))))
+    return {error:'Informe quantidades positivas com até quatro casas decimais.'};
+  const lines=fields.map(([key,value])=>({
     sale_line_id:key.slice(9),quantity:Number(String(value).replace(',','.')),
   })).filter(line=>line.quantity>0);
   if(!lines.length||lines.some(line=>!z.uuid().safeParse(line.sale_line_id).success||
@@ -170,6 +173,9 @@ export async function returnSale(_previous:PosState,form:FormData):Promise<PosSt
     return {error:'Selecione quantidades válidas para devolução.'};
   const {supabase,membership}=await getScope(v.company_id,v.branch_id);
   if(!['owner','admin','manager'].includes(membership.role))return {error:'A devolução exige perfil de gestão.'};
+  const scoped=await supabase.from('sales').select('id').eq('company_id',v.company_id)
+    .eq('branch_id',v.branch_id).eq('id',v.sale_id).maybeSingle();
+  if(scoped.error||!scoped.data)return {error:'Venda indisponível nesta filial.'};
   const {error}=await supabase.rpc('return_sale',{p_sale_id:v.sale_id,p_lines:lines,
     p_refund_method:v.refund_method,p_refund_cents:refund,p_session_id:v.session_id||null,
     p_reason:v.reason,p_request_key:v.request_key});
