@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { getScope } from '@/lib/scope';
 import { formatMoney } from '@/lib/money';
 import { CashPanel, type CashBreakdown, type CashSession } from '@/components/cash-panel';
+import {TrainingShift} from '@/components/training-shift';
 import { SaleTerminal, type CartItem } from '@/components/sale-terminal';
 
 export const metadata={title:'Frente de caixa'};
@@ -82,7 +83,11 @@ export default async function PosPage({params,searchParams}:{
     if(error)throw new Error('Não foi possível carregar o produto.');
     if(data)initialCart=[{...data,quantity:1,discount:'0,00'}];
   }
+  const exercise=manager&&demoEnabled()&&membership.company!.segment==='bakery'?
+    await supabase.rpc('training_progress',{p_company_id:companyId,p_branch_id:branchId}):null;
+  const empty=!!exercise?.data?.empty;
   return <main className="pos-page">
+    {manager&&demoEnabled()&&(empty||!available.some(c=>c.status==='open'))&&<TrainingShift fromPos company={companyId} branch={branchId} empty={empty}/>}
     <SaleTerminal key={resume||'new'} operatorId={user.id} training={demoCashScope()} enabled={process.env.TR_CONTROL_CASH_CONTINGENCY==='1'&&process.env.TR_CONTROL_MODE==='local'}
       resumeMissing={!!resume&&!resumeSale} companyId={companyId} branchId={branchId} companyName={membership.company!.trade_name} branchName={branch.name} segment={membership.company!.segment} commercial={commercial==='1'} operator={user.email??'Operador'} terminalLabel={terminalLabel} manager={manager} sessions={available} suspendedSales={suspended.map(s=>({id:s.id,total_cents:s.total_cents,created_at:s.created_at}))} recentSaleId={sales.find(s=>s.status==='completed')?.id} customers={customers} sellers={(sellersResult.data??[]) as {id:string;code:string;name:string;active:boolean}[]} initialCart={initialCart} resumeId={resumeSale?.id} initialDiscount={resumeSale?.discount_cents} initialSurcharge={resumeSale?.surcharge_cents} initialCustomer={resumeSale?resumeSale.customer_name??'':selectedCustomer?.name??''} initialCustomerId={resumeSale?resumeSale.customer_id??'':selectedCustomer?.id??''} initialSellerId={resumeSale?.seller_id??assignedResult.data??''} assignedSellerId={membership.role==='operator'?assignedResult.data:null} local={process.env.TR_CONTROL_MODE==='local'} demo={demoEnabled()}/>
     <section className="pos-secondary" aria-label="Caixa e histórico"><div className="pos-secondary-inner"><CashPanel companyId={companyId} branchId={branchId} sessions={available} manager={manager} breakdowns={breakdowns}/>

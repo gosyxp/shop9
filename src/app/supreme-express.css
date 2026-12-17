@@ -281,3 +281,12 @@
 .pos-experience .tr-cash-contingency aside button:disabled{opacity:.55}
 .pos-experience .tr-cash-contingency aside summary{cursor:pointer;font-weight:600}
 .tr-cash-exercise p{font-weight:600;line-height:1.4;font-size:.93rem}
+
+.tr-training-shift{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;color:#0e2d53;border:1px solid #bdd5f5;border-radius:14px;background:#eaf3ff;padding:1rem 1.15rem}
+.pos-page>.tr-training-shift{margin:1rem auto;width:min(1180px,95%)}
+.tr-training-shift>div{flex:1 1 18rem;min-width:0}
+.tr-training-shift strong{font-size:1rem;font-weight:700}
+.tr-training-shift p,.tr-premium.tr-dark .tr-training-shift p{font-size:.94rem;line-height:1.45;color:#244a72!important;margin-top:.3rem}
+.tr-training-shift a{color:#0e52ab;text-decoration:underline;font-weight:650}
+.tr-training-shift button{padding:.72rem 1rem;color:white;background:#065fc8;border-radius:9px;font-weight:650;font-size:1rem;white-space:normal}
+.tr-training-shift button:disabled{opacity:.6}

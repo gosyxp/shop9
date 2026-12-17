@@ -27,22 +27,42 @@ export function syntheticCnpj(index:number) {
   }
   return digits.join('');
 }
-export function sampleInvoice(recipient:string, n:number, today=new Date()) {
+
+// Fixtures contain only these hard-coded codes and descriptions. Never insert
+// a product name entered by a visitor into an XML string.
+export function invoiceExample(segment:string){
+  const products=segment==='grocery'?
+    [['0-1','Açúcar cristal','10.0000','2.20',2200,''],['0-2','Sal refinado','12','3.10',3720,'']] as const:
+    segment==='electrical'?
+    [['2-1','Lâmpada LED 12 W','10.0000','6.20',6200,''],['2-3','Tomada 2P+T 10 A','12','4.10',4920,'']] as const:
+    segment==='furniture'?
+    [['3-1','Sofá de 2 lugares','1.0000','1099.00',109900,''],['3-2','Cadeira de escritório','2','310.00',62000,'']] as const:
+    [['PAD-004','Café','10.0000','2.50',2500,'09012100'],['PAD-005','Leite integral','12','3.3333333333',4000,'']] as const;
+  const subtotal=products[0][4]+products[1][4];
+  return {products,subtotal,total:subtotal+750-249};
+}
+export function sampleInvoice(recipient:string,n:number,today=new Date(),segment='bakery') {
   const invoice=String(n).padStart(9,'0');
-  if (!/^(?:\d{11}|\d{14})$/.test(recipient)||!/^\d{9}$/.test(invoice)) throw new Error('Cadastro da filial inválido para o exemplo.');
+  if (!/^(?:\d{11}|\d{14})$/.test(recipient)||!/^\d{9}$/.test(invoice)||!Number.isSafeInteger(n)||n<=0)
+    throw new Error('Cadastro da filial ou número inválido para o exemplo.');
   const dest=recipient.length===11?'CPF':'CNPJ', supplier=syntheticCnpj(9042);
   const iso=(offset:number)=>new Date(today.getTime()+offset*86400000).toISOString().slice(0,10);
   const id='35'+iso(0).slice(2,7).replace('-','')+supplier+'55001'+invoice+'1'+invoice.slice(-8);
+  const {products,subtotal,total}=invoiceExample(segment);
+  const decimal=(cents:number)=>(cents/100).toFixed(2);
+  const lines=products.map(([sku,name,qty,unit,amt,ncm],i)=>
+    `<det nItem="${i+1}"><prod><cProd>${sku}</cProd>${i===0?'<cEAN>SEM GTIN</cEAN>':''}<xProd>${name}</xProd>`+
+    (ncm?`<NCM>${ncm}</NCM>`:'')+
+    `<uCom>UN</uCom><qCom>${qty}</qCom><vUnCom>${unit}</vUnCom><vProd>${decimal(amt)}</vProd></prod></det>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${id}${nfeDigit(id)}" versao="4.00">
 <ide><mod>55</mod><serie>1</serie><nNF>${n}</nNF><dhEmi>${iso(0)}T10:00:00-03:00</dhEmi><tpAmb>2</tpAmb></ide>
 <emit><CNPJ>${supplier}</CNPJ><xNome>Distribuidora Escola · Demonstração</xNome></emit>
 <dest><${dest}>${recipient}</${dest}><xNome>FILIAL DE TESTE SEM VALOR FISCAL</xNome></dest>
-<det nItem="1"><prod><cProd>PAD-004</cProd><cEAN>SEM GTIN</cEAN><xProd>Café</xProd><NCM>09012100</NCM><uCom>UN</uCom><qCom>10.0000</qCom><vUnCom>2.50</vUnCom><vProd>25.00</vProd></prod></det>
-<det nItem="2"><prod><cProd>PAD-005</cProd><xProd>Leite integral</xProd><NCM>04012010</NCM><uCom>UN</uCom><qCom>12</qCom><vUnCom>3.3333333333</vUnCom><vProd>40.00</vProd></prod></det>
-<total><ICMSTot><vProd>65.00</vProd><vFrete>7.50</vFrete><vDesc>2.49</vDesc><vNF>70.01</vNF></ICMSTot></total>
-<cobr><dup><nDup>001</nDup><dVenc>${iso(15)}</dVenc><vDup>35.01</vDup></dup>
-<dup><nDup>002</nDup><dVenc>${iso(30)}</dVenc><vDup>35.00</vDup></dup></cobr>
+${lines}
+<total><ICMSTot><vProd>${decimal(subtotal)}</vProd><vFrete>7.50</vFrete><vDesc>2.49</vDesc><vNF>${decimal(total)}</vNF></ICMSTot></total>
+<cobr><dup><nDup>001</nDup><dVenc>${iso(15)}</dVenc><vDup>${decimal(Math.ceil(total/2))}</vDup></dup>
+<dup><nDup>002</nDup><dVenc>${iso(30)}</dVenc><vDup>${decimal(Math.floor(total/2))}</vDup></dup></cobr>
 <infAdic><infCpl>TR CONTROL DEMONSTRACAO SEM VALOR FISCAL</infCpl></infAdic>
 </infNFe></NFe>`;
 }

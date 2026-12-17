@@ -124,6 +124,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
   const quickActions = [
     ...(canSell?[{ label: 'Nova venda', href: `${base}/pos` }]:[]),
     ...(canManage?[
+    ...(demo?[{label:'Roteiro de testes',href:`${base}/training`}]:[]),
     { label: 'Novo produto', href: `${base}/products/new` },
     { label: 'Movimentar estoque', href: `${base}/stock/movements` },
     { label: 'Abrir inventário', href: `${base}/stock/inventory` },
@@ -133,7 +134,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
     ]:[]),
   ];
   const navigationGroups = groups.map(group => ({
-    ...group, items: group.items.filter(({slug}) =>
+    ...group, items: [...group.items,...(demo&&canManage&&group.title===`Visão geral`?[{label:`Roteiro de testes`,slug:`training`,icon:FileText}]:[])].filter(({slug}) =>
       canManage || slug === 'products' || (canSell && ['commercial','pos','orders','quotes'].includes(slug))),
   })).filter(group => group.items.length > 0);
   const navigation = <><div className="flex items-center justify-between px-3"><Brand href={base} light /><button type="button" onClick={() => { setCollapsed(!collapsed); setMobileOpen(false); }} aria-label="Recolher menu" className="rounded-lg p-2 text-[#b2c4dc] hover:bg-white/10"><Menu size={19} /></button></div>
@@ -143,6 +144,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
   if (premiumScreen && appearance !== 'legacy') {
     const premiumItems = [
       { label:'Dashboard', href:base, icon:LayoutDashboard, enabled:canManage },
+      { label:'Roteiro de testes', href:`${base}/training`, icon:FileText, enabled:canManage&&demo },
       { label:'Central do vendedor', href:`${base}/commercial`, icon:Users, enabled:canSell },
       { label:'Frente de caixa', href:`${base}/pos`, icon:ShoppingCart, enabled:canSell },
       { label:'PDV Móvel', href:`${base}/pos/mobile`, icon:ShoppingCart, enabled:canSell },
@@ -167,7 +169,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
       { label:'Identidade da empresa', href:`${base}/identity`, icon:Building2, enabled:['owner','admin'].includes(roleKey) },
     ];
     const availableAreas=(canManage?Object.keys(areaLabels):canSell?['seller','cash']:[]) as OperationalArea[];
-    const visibleItems=premiumItems.filter(item=>item.enabled&&(area==='owner'||areaRoutes[area].some(route=>item.href===`${base}/${route}`)));
+    const visibleItems=premiumItems.filter(item=>item.enabled&&(area==='owner'||(demo&&item.href===`${base}/training`)||areaRoutes[area].some(route=>item.href===`${base}/${route}`)));
     const selected = visibleItems.filter(item=>item.href===path || (item.href!==base && path.startsWith(item.href+'/')))
       .sort((a,b)=>b.href.length-a.href.length)[0]?.href;
     const side = <><div className="tr-premium-brand"><Brand href={base} light /><span>Gestão Comercial</span></div>{availableAreas.length>0&&<label className="tr-premium-area">Ambiente<select value={area} onChange={event=>changeArea(event.target.value as OperationalArea)}>{availableAreas.map(option=><option key={option} value={option}>{areaLabels[option]}</option>)}</select></label>}<nav aria-label={`Módulos do ambiente ${areaLabels[area]}`}>{visibleItems.map((item,index)=><Link key={item.label} href={item.href} onClick={()=>setMobileOpen(false)} className={`${selected===item.href?'active':''} ${index===0?'section-start':''}`} aria-current={selected===item.href?'page':undefined}><item.icon size={19}/>{item.label}</Link>)}</nav><div className="tr-premium-side-status"><span className={serverConnected===false?'bad':'good'}>● {local?serverConnected===false?'Servidor indisponível':serverConnected===null?'Verificando servidor':'Servidor local ativo':'Sessão ativa'}</span><small>{synthetic?'Dados sintéticos · demonstração':local?'Operação local':'Ambiente conectado'}</small></div></>;

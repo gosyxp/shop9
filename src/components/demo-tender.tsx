@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {CreditCard,ScanQrCode} from 'lucide-react';
 import {simulateTender,type TenderState} from '@/app/pos-actions';
+import {trainingQR} from '@/lib/training-qr';
 import {formatMoney} from '@/lib/money';
 
 export const paymentNames={cash:'Dinheiro',pix:'Pix',credit_card:'Cartão de crédito',debit_card:'Cartão de débito',on_account:'A prazo',voucher:'Vale-troca'};
@@ -20,15 +21,9 @@ export function DemoTender({method,amount,ready,referenceKey,onChange,tender,ins
     let closed=false;
     const node=dialog.current;
     if(node&&!node.open)node.showModal();
-    if(pix)void import('@zxing/library').then(({QRCodeWriter,BarcodeFormat})=>{
-      const matrix=new QRCodeWriter().encode('TR CONTROL - SIMULACAO SEM VALOR - '+tender.reference,BarcodeFormat.QR_CODE,0,0,new Map());
-      const canvas=document.createElement('canvas');const scale=5;
-      canvas.width=matrix.getWidth()*scale;canvas.height=matrix.getHeight()*scale;
-      const ctx=canvas.getContext('2d');if(!ctx)return;
-      ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#061730';
-      for(let x=0;x<matrix.getWidth();x++)for(let y=0;y<matrix.getHeight();y++)if(matrix.get(x,y))ctx.fillRect(x*scale,y*scale,scale,scale);
-      if(!closed)setQR(canvas.toDataURL());
-    }).catch(()=>{ /* The reference is always available as text. */ });
+    if(pix)void trainingQR('TR CONTROL - SIMULACAO SEM VALOR - '+tender.reference)
+      .then(qr=>{if(!closed)setQR(qr)})
+      .catch(()=>{ /* The reference is always available as text. */ });
     return ()=>{closed=true;node?.close()};
   },[tender,pix]);
   async function decide(action:string){
