@@ -1,3 +1,11 @@
+const orderLabels: Record<string,string> = {
+  pending: 'Pendente', confirmed: 'Confirmado', picking: 'Em separação', ready: 'Pronto',
+  delivered: 'Entregue', cancelled: 'Cancelado', converted: 'Convertido em venda',
+};
+export function orderStatus(status: string) {
+  return orderLabels[status] ?? status;
+}
+
 export type CommercialDetail = {
   id: string;
   company_id: string;
