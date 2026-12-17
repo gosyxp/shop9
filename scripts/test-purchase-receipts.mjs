@@ -95,5 +95,30 @@ try {
   const rows=(await db.query(`select s.tax_id from public.nfe_supplier_product_links l join public.suppliers s on s.id=l.supplier_id
     where l.company_id=$1 and l.branch_id=$2 and supplier_code='X1' order by s.tax_id`,scope)).rows;
   assert.deepEqual(rows.map(r=>r.tax_id),[issuer,otherIssuer]);
+  // A nota já estava preparada quando a migração foi aplicada.
+  const repetida=invoice('7',otherIssuer,cpf);
+  const doc=repetida.document;
+  doc.items[0].supplier_code='LOTE2';
+  doc.items.push({...doc.items[0],number:2,quantity:'2',total_cents:200});
+  doc.invoice_total_cents=doc.product_total_cents=300;
+  const lote=await stage(repetida);
+  await upgrade('202612100061_nfe_repeated_products.sql');
+  const itens=async()=>(await db.query('select id,resolved_product_id from nfe_import_lines where import_id=$1 order by number',[lote])).rows;
+  const linhas=await itens();
+  assert.equal(linhas.length,2);
+  const mapeamento=linhas.map(item=>({line_id:item.id,product_id:null,sale_price_cents:200}));
+  const registrar=map=>one('select public.confirm_nfe_import($1,$2::jsonb,true) as id',lote,JSON.stringify(map));
+  await assert.rejects(registrar([mapeamento[0],{...mapeamento[1],sale_price_cents:300}]),/inconsistent repeated/);
+  await assert.rejects(registrar([mapeamento[0],{...mapeamento[1],product_id:product}]),/inconsistent repeated/);
+  assert.deepEqual(await itens(),linhas);
+  assert.equal((await registrar(mapeamento)).id,lote);
+  assert.equal((await registrar(mapeamento)).id,lote);
+  const vinculados=await itens();
+  assert.ok(vinculados[0].resolved_product_id);
+  assert.equal(vinculados[0].resolved_product_id,vinculados[1].resolved_product_id);
+  const resumo=await one(`select count(*)::int as entradas,sum(r.quantity)::int as quantidade,
+      sum(e.amount_cents)::int as total from purchase_receipts r
+    join financial_entries e on e.id=r.financial_entry_id where r.product_id=$1`,vinculados[0].resolved_product_id);
+  assert.deepEqual(resumo,{entradas:2,quantidade:3,total:300});
   console.log('Compras e NF-e verificadas em memória. Parcelas, migração, destinatário CPF/CNPJ, fornecedores homônimos e repetição.');
 }finally{await db.close();}
