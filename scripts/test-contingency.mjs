@@ -38,10 +38,14 @@ try {
   const replay=body=>api.rpc('sync_cash_draft',cashDraftArgs(body));
   const priceConflict=await replay({...row,totalCents:400,items:[{...row.items[0],unit_price_cents:400}]});
   assert.match(priceConflict.error.message,/price changed/);
-  const sold=await replay(row);
+  const withUnit=unit=>cashDraft.parse({...row,items:[{...row.items[0],unit}]});
+  assert.match((await replay(withUnit('KG'))).error?.message??'',/unit changed/);
+  const sold=await replay(withUnit('UN'));
   assert.equal(sold.error,null);
   assert.ok(sold.data);
-  assert.deepEqual(await replay(row),sold);
+  assert.deepEqual(await replay(row),sold,'pendências antigas sem unidade continuam compatíveis');
+  assert.deepEqual(await replay(withUnit('UN')),sold);
+  assert.match((await replay(withUnit('KG'))).error.message,/different operation/);
   assert.match((await replay({...row,requestKey:randomUUID()})).error.message,/insufficient stock/);
   const totals=await query(`select (select count(*)::int from public.sales) as sales,
     (select sum(amount_cents)::int from public.sale_payments) as total,

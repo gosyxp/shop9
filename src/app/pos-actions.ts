@@ -55,7 +55,7 @@ export async function saveSale(_previous:PosState,form:FormData):Promise<PosStat
   });
   if(error){
     if(error.message.includes('insufficient stock'))return {error:'Estoque insuficiente para concluir a venda.'};
-    if(error.message.includes('product price changed'))return {error:'O preço ou a unidade mudou. Confira o carrinho e atualize os produtos antes de finalizar.'};
+    if(error.message.includes('product price changed')||error.message.includes('product unit changed'))return {error:'O preço ou a unidade mudou. Confira o carrinho e atualize os produtos antes de finalizar.'};
     if(error.message.includes('product unavailable'))return {error:'Há um produto indisponível. Remova-o antes de finalizar.'};
     if(error.message.includes('sale customer mismatch')||error.message.includes('customer cannot change'))
       return {error:'Mantenha o cliente da venda suspensa ou inicie outra venda.'};

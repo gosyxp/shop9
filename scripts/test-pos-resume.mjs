@@ -83,7 +83,7 @@ try {
     update public.products set sale_price_cents = 1050, updated_at = now()
     where company_id = $1 and branch_id = $2 and id = $3
     returning sale_price_cents::int as atual`, ...filial, produto);
-  // A tela pos/page.tsx monta o carrinho com o preço salvo em sale_lines.
+  // A venda suspensa guarda o preço anterior, comparado com o catálogo na retomada.
   const { exibido } = await consultar(`
     select unit_price_cents::int as exibido from public.sale_lines where sale_id = $1`, anterior.id);
   assert.equal(exibido, 980);
@@ -94,10 +94,17 @@ try {
   assert.equal(status, 'suspended');
   const linha = {...item, unit:'UN', unit_price_cents:exibido};
   await verificarErro(() => venda('complete',{retomar:anterior.id,itens:[linha],valor:atual}), 'product price changed');
-  await verificarErro(() => venda('complete',{itens:[{...linha,unit:'KG',unit_price_cents:atual}],valor:atual}), 'product price changed');
-  const ajustada = await venda('complete',{retomar:anterior.id,itens:[{...linha,unit_price_cents:atual}],valor:atual});
+  await verificarErro(() => venda('complete',{itens:[{...linha,unit:'KG',unit_price_cents:atual}],valor:atual}), 'product unit changed');
+  const atualizado = {...linha,unit_price_cents:atual};
+  const confirmacao = {retomar:anterior.id,itens:[atualizado],valor:atual,chave:randomUUID()};
+  const ajustada = await venda('complete',confirmacao);
   assert.equal(ajustada.id, anterior.id);
   assert.equal((await consultar('select total_cents::int as valor from sales where id=$1',anterior.id)).valor,atual);
+
+  await verificarErro(() => venda('complete',{...confirmacao,itens:[linha]}),
+    'idempotency key reused with different operation');
+  await verificarErro(() => venda('complete',{...confirmacao,itens:[{...atualizado,unit:'KG'}]}),
+    'idempotency key reused with different operation');
 
   console.log('3. Reenviar a mesma venda de contingência depois de inativar o vendedor');
   const vendedor = (id, ativo) => consultar(`
@@ -118,6 +125,7 @@ try {
   await verificarErro(()=>sincronizar(atual,vendedorId,randomUUID()), 'seller unavailable');
   await db.query('update public.products set sale_price_cents=1200 where id=$1',[produto]);
   assert.equal((await sincronizar()).id,confirmada.id);
+  assert.equal((await venda('complete',confirmacao)).id,ajustada.id);
   const unica = await consultar('select id, status from public.sales where request_key = $1', chave);
   assert.equal(unica.id, confirmada.id);
   assert.equal(unica.status, 'completed');

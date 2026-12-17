@@ -87,6 +87,17 @@ begin
       or v_existing.seller_id is distinct from p_seller_id then
       raise exception 'idempotency key reused with different operation';
     end if;
+    -- The canonical approval payload omits price and unit. On retries validate
+    -- those optional fields against the receipt, even after a catalog change.
+    if exists (
+      select 1 from jsonb_array_elements(p_items) i
+      where (i ? 'unit_price_cents' or i ? 'unit') and not exists (
+        select 1 from public.sale_lines l where l.sale_id=v_existing.id
+          and l.product_id=(i->>'product_id')::uuid
+          and (not (i ? 'unit') or i->>'unit'=l.unit)
+          and (not (i ? 'unit_price_cents') or (i->>'unit_price_cents')::bigint=l.unit_price_cents)
+      )
+    ) then raise exception 'idempotency key reused with different operation'; end if;
   else
     -- Check what was displayed, including offsetting changes with an unchanged total.
     -- Older terminals send no price. A parked line is then the last price confirmed.
@@ -95,9 +106,10 @@ begin
         where company_id=p_company_id and branch_id=p_branch_id
           and id=(v_item->>'product_id')::uuid and active for share;
       if not found then raise exception 'product unavailable'; end if;
+      if v_item ? 'unit' and v_item->>'unit' is distinct from v_product.unit
+        then raise exception 'product unit changed'; end if;
       if v_item ? 'unit_price_cents' then
         if v_product.sale_price_cents is distinct from (v_item->>'unit_price_cents')::bigint
-          or (v_item ? 'unit' and v_item->>'unit' is distinct from v_product.unit)
           then raise exception 'product price changed'; end if;
       elsif v_existing.status='suspended' and p_resume_id=v_existing.id then
         select unit_price_cents,unit into v_parked from public.sale_lines

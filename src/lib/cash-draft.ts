@@ -3,6 +3,8 @@ import { lineAmountCents } from './money.ts';
 
 const line = z.object({
   product_id: z.uuid(), unit_price_cents: z.int().positive(),
+  // Already queued drafts from the previous version have no unit.
+  unit: z.string().min(1).max(40).optional(),
   quantity: z.number().positive().max(999999), discount_cents: z.literal(0),
 });
 export const cashDraft = z.object({

@@ -368,7 +368,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
         {enabled&&<div style={{gridColumn:'1/-1',order:5}}>
           <OfflineCashSale enabled={enabled} companyId={companyId} branchId={branchId} operatorId={operatorId}
             sessionId={activeSessionId} requestKey={key} eligible={contingencyEligible}
-            items={cart.map(item=>({product_id:item.id,name:item.name,quantity:item.quantity,
+            items={cart.map(item=>({product_id:item.id,name:item.name,unit:item.unit,quantity:item.quantity,
               unit_price_cents:Number(item.sale_price_cents),discount_cents:toCents(item.discount)??0}))}
             totalCents={total} discountCents={toCents(discount)??0} surchargeCents={toCents(surcharge)??0}
             sellerId={sellerId||null} customerId={customerId||null} customerName={customer}
