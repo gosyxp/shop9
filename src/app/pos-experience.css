@@ -79,3 +79,27 @@
 .pos-feature-photo{width:42px;height:56px;flex:none;border-radius:8px;object-fit:contain;background:#f1f5f9}
 .pos-classic-quick .pos-feature-photo{width:100%;height:86px}
 .pos-touch-photo{width:100%;height:92px;object-fit:contain;border-radius:8px;background:#f1f5f9}
+
+/* Keep the confirmation in the work area, including the Express grid. */
+.pos-experience .pos-resume-notice {
+  grid-column: 2;
+  margin: 0 14px 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #ffefc7;
+  color: #673908;
+  font-size: .86rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.pos-resume-notice ul { max-height: 7rem; overflow: auto; margin: 4px 0; }
+.pos-resume-notice button {
+  background: #663a08;
+  color: white;
+  border-radius: 7px;
+  padding: 7px 12px;
+  font-weight: 700;
+}
+@media (max-width: 900px) {
+  .pos-experience .pos-resume-notice { grid-column: 1 / -1; }
+}
