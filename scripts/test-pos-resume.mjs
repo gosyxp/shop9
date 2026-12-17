@@ -77,6 +77,19 @@ try {
   assert.equal((await consultar(`select e.customer_id from financial_entries e
     join sale_payments p on e.sale_payment_id=p.id where p.sale_id=$1`, avulsa.id)).customer_id,cliente);
 
+  const editarCliente = ativo => consultar(`select public.update_customer($1,$2,$3,
+    'Nome corrigido',null,null,'regular','{}'::jsonb,0,$4)`,...filial,cliente,ativo);
+  await editarCliente(true);
+  assert.equal((await venda('complete',tentativa)).id,avulsa.id);
+  await editarCliente(false);
+  assert.equal((await venda('complete',tentativa)).id,avulsa.id);
+  await verificarErro(()=>venda('complete',{...tentativa,valor:1000}),
+    'idempotency key reused with different operation');
+  await verificarErro(()=>venda('complete',{cadastro:cliente}),'customer unavailable');
+  assert.deepEqual(await consultar(`select s.customer_name,count(*)::int as pagamentos
+    from sales s join sale_payments p on p.sale_id=s.id where s.id=$1 group by s.customer_name`,avulsa.id),
+    {customer_name:'Cliente original',pagamentos:1});
+
   console.log('2. Retomar após reajustar o produto de R$ 9,80 para R$ 10,50');
   const anterior = await venda('suspend');
   const { atual } = await consultar(`

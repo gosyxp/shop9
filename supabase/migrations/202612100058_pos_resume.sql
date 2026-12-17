@@ -30,16 +30,33 @@ begin
     return public.save_sale(p_company_id,p_branch_id,p_session_id,p_mode,p_items,p_payments,
       null,p_discount_cents,p_surcharge_cents,p_due_at,p_request_key,p_resume_id);
   end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_request_key::text,0));
+  select * into v_existing from public.sales where company_id=p_company_id and branch_id=p_branch_id
+    and (request_key=p_request_key or completion_key=p_request_key) for update;
+  if found then
+    -- A lost response must be recoverable after a rename or deactivation. Keep
+    -- the original customer's identity and the name used on that exact receipt.
+    if v_existing.customer_id is distinct from p_customer_id then raise exception 'sale customer mismatch'; end if;
+    if v_existing.operator_id is distinct from auth.uid() or v_existing.cash_session_id is distinct from p_session_id
+      or (p_resume_id is not null and p_resume_id<>v_existing.id) then
+      raise exception 'idempotency key reused with different operation';
+    end if;
+    return public.save_sale(p_company_id,p_branch_id,p_session_id,p_mode,p_items,p_payments,
+      (case when v_existing.request_key=p_request_key then v_existing.request_payload
+        else v_existing.completion_payload end)->>'customer',
+      p_discount_cents,p_surcharge_cents,p_due_at,p_request_key,p_resume_id);
+  end if;
+  if p_resume_id is not null then
+    select * into v_existing from public.sales where company_id=p_company_id and branch_id=p_branch_id
+      and id=p_resume_id for update;
+    if not found or v_existing.status<>'suspended' then raise exception 'suspended sale unavailable'; end if;
+    if v_existing.customer_id is not null and v_existing.customer_id<>p_customer_id then
+      raise exception 'sale customer mismatch'; end if;
+  end if;
   select * into v_customer from public.customers where id=p_customer_id
     and company_id=p_company_id and active for update;
   if not found then raise exception 'customer unavailable'; end if;
-  select * into v_existing from public.sales where company_id=p_company_id and branch_id=p_branch_id
-    and (request_key=p_request_key or completion_key=p_request_key or id=p_resume_id) for update;
-  if found and v_existing.customer_id is distinct from p_customer_id
-    and not (v_existing.customer_id is null and v_existing.status='suspended'
-      and p_resume_id is not null and p_resume_id=v_existing.id and p_mode='complete') then
-    raise exception 'sale customer mismatch'; end if;
-  if p_mode='complete' and (not found or v_existing.status<>'completed') then
+  if p_mode='complete' then
     select coalesce(sum((item->>'amount_cents')::bigint),0) into v_credit
       from jsonb_array_elements(p_payments) item where item->>'method'='on_account';
     if v_credit>0 then
