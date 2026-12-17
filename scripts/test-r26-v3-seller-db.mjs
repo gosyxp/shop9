@@ -1,16 +1,11 @@
-// One-shot isolated test on a fresh copy of the R25.2 synthetic database.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
-import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
-import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
+import { testDatabase } from './synthetic-db.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const db=new PGlite(path.resolve(process.argv[2]??path.join(root,'dist/candidates/r26/v3-seller-pgdata')),
-  {extensions:{pgcrypto,pg_trgm,unaccent}});
+const db=await testDatabase({before:'202612100046'});
 const one=async(sql,args=[])=>(await db.query(sql,args)).rows[0];
 const identity=async id=>{await db.exec('set role authenticated');
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);};

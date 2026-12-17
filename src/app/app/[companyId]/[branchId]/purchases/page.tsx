@@ -45,7 +45,7 @@ export default async function PurchasesPage({params,searchParams}:{params:Promis
         const requestQuotes=quotes.filter(q=>q.request_id===request.id);
         const selected=requestQuotes.find(q=>q.id===request.selected_quote_id);
         const supplier=selected&&suppliers.find(s=>s.id===selected.supplier_id);
-        const remaining=Number(request.quantity)-Number(request.received_quantity);
+        const remaining=Number((Number(request.quantity)-Number(request.received_quantity)).toFixed(4));
         const requestReceipts=receipts.filter(r=>r.request_id===request.id);
         return <details key={request.id} className="rounded-xl border border-[#e3e9f1] p-4"><summary className="flex cursor-pointer flex-wrap justify-between gap-2 text-sm"><span><strong>{product?.name??'Produto'}</strong><span className="ml-2 text-[#71809a]">{request.quantity} {product?.unit??''} · {request.origin==='replenishment'?'Reposição':'Manual'}</span></span><span className="font-semibold text-[#005DB8]">{labels[request.status]??request.status}</span></summary>
           <div className="mt-4 grid gap-4 text-xs lg:grid-cols-2"><div><p>Solicitada em {new Date(request.created_at).toLocaleString('pt-BR')} · Recebido: {request.received_quantity} {product?.unit??''}</p>{selected&&<p className="mt-2">Fornecedor: {supplier?.name??'Fornecedor'} · Custo unitário: {formatMoney(selected.unit_cost_cents)}</p>}{requestReceipts.length>0&&<div className="mt-3 space-y-1"><strong>Histórico de recebimentos</strong>{requestReceipts.map(receipt=><p key={receipt.id}>{new Date(receipt.received_at).toLocaleString('pt-BR')} · {receipt.quantity} {product?.unit??''} · {formatMoney(receipt.amount_cents)}</p>)}</div>}</div>

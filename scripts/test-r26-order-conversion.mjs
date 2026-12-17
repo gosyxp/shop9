@@ -1,18 +1,11 @@
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
-import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
-import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
+import { testDatabase } from './synthetic-db.mjs';
 
-const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const dataDir=path.join(root,'dist','candidates','r26','order-conversion-pgdata-v2');
 const userId='00000000-0000-4000-8000-000000000099';
 const orderId='9933ecac-f257-4f3c-b563-9a7b25209691';
 const bakery='0fb330d1-1032-4d34-9bc0-575ecc6cb894';
 const one=async(db,sql,args=[])=>{const result=await db.query(sql,args);return result.rows[0];};
-const db=new PGlite(dataDir,{extensions:{pgcrypto,pg_trgm,unaccent}});
+const db=await testDatabase({before:'202612100046'});
 try{
   await db.exec('set role authenticated');
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[userId]);

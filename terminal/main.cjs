@@ -8,7 +8,7 @@ const os = require('node:os');
 const dns = require('node:dns/promises');
 const { Socket } = require('node:net');
 const { randomUUID } = require('node:crypto');
-const { normalizeServer, normalizeStation, normalizePairKey, isPrivateAddress, isLoopback, classifyHealth, isAllowedRequest } = require('./settings.cjs');
+const { normalizeServer, normalizeStation, normalizePairKey, isPrivateAddress, isLoopback, classifyHealth, isAllowedRequest, isPdfPreview } = require('./settings.cjs');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'tr-control', privileges: {
   standard: true, secure: true, supportFetchAPI: true
@@ -231,7 +231,10 @@ function createMenu() {
       { label: 'PDV', accelerator: 'Ctrl+2', click: () => loadMode('pdv') },
       { label: 'Reconectar', accelerator: 'Ctrl+R', click: reconnect },
       { label: 'Configuração e diagnóstico', accelerator: 'Ctrl+,', click: createConfigWindow },
-      { label: 'Imprimir', accelerator: 'Ctrl+P', click: () => appWindow?.webContents.print({ silent: false, printBackground: true }) },
+      { label: 'Imprimir', accelerator: 'Ctrl+P', click: () => {
+        const active = BrowserWindow.getFocusedWindow();
+        if (active?.webContents.session === appProfile) active.webContents.print({ silent: false, printBackground: true });
+      } },
       { label: 'Tela cheia', accelerator: 'F11', click: () => appWindow?.setFullScreen(!appWindow.isFullScreen()) },
       { type: 'separator' }, { role: 'quit', label: 'Sair' }
     ]
@@ -255,7 +258,25 @@ async function createAppWindow(nextMode) {
       webSecurity: true, devTools: false, webviewTag: false
     }
   });
-  appWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Chromium keeps the original POST body for labels and the paired session for all previews.
+  appWindow.webContents.setWindowOpenHandler(details => {
+    if (!isPdfPreview(details, config.server)) return { action: 'deny' };
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        parent: appWindow, width: 960, height: 780, autoHideMenuBar: true,
+        webPreferences: { session: profile, sandbox: true, contextIsolation: true, nodeIntegration: false,
+          webSecurity: true, webviewTag: false, devTools: false }
+      }
+    };
+  });
+  appWindow.webContents.on('did-create-window', (preview, { url }) => {
+    preview.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    preview.webContents.on('will-redirect', event => event.preventDefault());
+    preview.webContents.on('will-navigate', (event, target) => {
+      if (target !== url) event.preventDefault();
+    });
+  });
   appWindow.webContents.on('will-attach-webview', event => event.preventDefault());
   appWindow.webContents.on('will-navigate', (event, url) => {
     try { if (new URL(url).origin !== config.server) event.preventDefault(); }
@@ -292,10 +313,10 @@ app.whenReady().then(async () => {
     assertConfigSender(event);
     return saveConfig(value);
   });
-  ipcMain.handle('terminal:test', async (event, value) => {
+  ipcMain.handle('terminal:test', async (event, value, checkInternet) => {
     assertConfigSender(event);
     const server = normalizeServer(value);
-    const [local, external] = await Promise.all([testServer(server), testExternal()]);
+    const [local, external] = await Promise.all([testServer(server), checkInternet === true ? testExternal() : 'skipped']);
     return { ...local, external };
   });
   ipcMain.handle('terminal:open', async (event, nextMode) => {

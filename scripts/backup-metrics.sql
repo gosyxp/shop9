@@ -1,0 +1,17 @@
+select (select count(*) from public.sales),
+       (select coalesce(sum(total_cents),0) from public.sales),
+       (select count(*) from public.sale_lines),
+       (select count(*) from public.sale_payments),
+       (select coalesce(sum(amount_cents),0) from public.sale_payments),
+       (select count(*) from public.stock_movements),
+       (select coalesce(sum(quantity),0) from public.stock_balances),
+       (select count(*) from public.financial_entries),
+       (select count(*) from public.cash_sessions),
+       (select count(*) from public.audit_events),
+       (select count(*) from public.company_commercial_profiles),
+       (select count(*) from public.company_brand_assets),
+       (select coalesce(sum(octet_length(image_data)),0) from public.company_brand_assets),
+       (select coalesce(string_agg(sha256, ',' order by company_id),'') from public.company_brand_assets),
+       (select count(*) from local_control.schema_migrations),
+       (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+          where n.nspname='public' and c.relkind='r' and c.relrowsecurity)

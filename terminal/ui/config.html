@@ -18,12 +18,13 @@
       <p class="station-id">Identificador único: <code id="station-id">Será criado ao salvar</code></p>
       <label>Chave de pareamento do servidor<input id="pair-key" type="password" autocomplete="off" spellcheck="false" placeholder="Informe após cadastrar este identificador no servidor"></label>
       <p class="hint" id="pair-status">A chave é necessária somente para acesso HTTPS pela LAN.</p>
+      <label class="hint"><input type="checkbox" id="check-internet"> Incluir teste opcional de internet (1.1.1.1, porta 443)</label>
       <div class="actions"><button id="save" type="button">Salvar configuração</button><button id="test" type="button" class="secondary">Testar comunicação</button></div>
       <p id="message" class="message" role="status" aria-live="polite"></p>
     </section>
     <section class="card">
       <h2>Estado da conexão</h2>
-      <div id="diagnostics" class="diagnostics"><p>Teste a comunicação para ver servidor, banco e saída externa.</p></div>
+      <div id="diagnostics" class="diagnostics"><p>Teste a comunicação com o servidor e o banco locais.</p></div>
       <div class="actions"><button id="gestao" type="button">Abrir Gestão</button><button id="pdv" type="button" class="secondary">Abrir PDV</button></div>
       <p class="hint">O login e as permissões são controlados pelo servidor local. O terminal não acessa PostgreSQL diretamente.</p>
     </section>

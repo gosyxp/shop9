@@ -143,12 +143,13 @@ export function createGateway(config) {
         'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port',
         'x-forwarded-prefix', 'x-real-ip', 'x-original-host', 'x-original-url', 'x-rewrite-url',
         'x-tr-control-station-key', 'x-tr-control-station-id', 'x-tr-control-terminal-id',
-        'x-tr-control-branch-id']) delete headers[name];
+        'x-tr-control-branch-id', 'x-tr-control-gateway']) delete headers[name];
       headers.host = expectedHost;
       headers['x-forwarded-proto'] = 'https';
       headers['x-forwarded-host'] = expectedHost;
       headers['x-tr-control-terminal-id'] = station.id;
       headers['x-tr-control-branch-id'] = station.branchId;
+      if (config.gatewayToken) headers['x-tr-control-gateway'] = config.gatewayToken;
       const upstream = http.request({ hostname: '127.0.0.1', port: config.upstreamPort,
         path: req.url, method: req.method, headers, timeout: 15000 }, answer => {
         const responseHeaders = { ...answer.headers };

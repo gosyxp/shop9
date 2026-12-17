@@ -34,30 +34,51 @@ export async function reverseMovement(form:FormData){
   revalidatePath(`/app/${p.company_id}/${p.branch_id}/stock/movements`);
 }
 
-export async function openInventory(form:FormData){
-  const p=scopeSchema.extend({title:z.string().trim().min(2).max(120),blind:z.string().optional()}).parse(Object.fromEntries(form));
+const inventoryScope=scopeSchema.extend({count_id:z.uuid()});
+const inventoryInput=z.discriminatedUnion('intent',[
+  scopeSchema.extend({intent:z.literal('open'),title:z.string().trim().min(2).max(120),blind:z.string().optional()}),
+  inventoryScope.extend({intent:z.literal('count'),line_id:z.uuid(),second:z.enum(['true','false']),
+    quantity:z.string().trim().regex(/^\d{1,14}([.,]\d{1,4})?$/)}),
+  inventoryScope.extend({intent:z.literal('approve')}),
+  inventoryScope.extend({intent:z.enum(['cancel','reopen']),reason:z.string().trim().min(3).max(500)}),
+]);
+
+export async function inventoryAction(_previous:StockState,form:FormData):Promise<StockState>{
+  const parsed=inventoryInput.safeParse(Object.fromEntries(form));
+  if(!parsed.success)return {error:'Confira os campos. Use até quatro casas decimais para quantidades.'};
+  const p=parsed.data;
   const {supabase,membership}=await getScope(p.company_id,p.branch_id);
-  if(!['owner','admin','manager'].includes(membership.role))throw new Error('Permissão insuficiente.');
-  const {error}=await supabase.rpc('open_inventory',{p_company_id:p.company_id,p_branch_id:p.branch_id,p_title:p.title,p_blind:p.blind==='on'});
-  if(error)throw new Error('Não foi possível abrir o inventário.');
-  revalidatePath(`/app/${p.company_id}/${p.branch_id}/stock/inventory`);
+  if(!['owner','admin','manager'].includes(membership.role))return {error:'Somente a gestão pode alterar o inventário.'};
+  const scope={p_company_id:p.company_id,p_branch_id:p.branch_id};
+  const path=`/app/${p.company_id}/${p.branch_id}/stock`;
+  if(p.intent==='open'){
+    const {error}=await supabase.rpc('open_inventory',{...scope,p_title:p.title,p_blind:p.blind==='on'});
+    if(error)return {error:error.message.includes('active inventory')?'Já há uma contagem aberta. Atualize a página.':'Não foi possível abrir o inventário.'};
+  }else{
+    const current=await supabase.from('inventory_counts').select('status')
+      .eq('company_id',p.company_id).eq('branch_id',p.branch_id).eq('id',p.count_id).maybeSingle();
+    if(current.error||!['open','review'].includes(current.data?.status))
+      return {error:'Contagem indisponível nesta filial. Atualize a página.'};
+    if(p.intent==='count'){
+      const {error}=await supabase.rpc('count_inventory_line',{p_count_id:p.count_id,p_line_id:p.line_id,
+        p_quantity:p.quantity.replace(',','.'),p_second:p.second==='true'});
+      if(error)return {error:'Não foi possível salvar. Confira o valor e se a contagem continua aberta.'};
+    }else if(p.intent==='approve'){
+      const {error}=await supabase.rpc('approve_inventory',{p_count_id:p.count_id});
+      if(error?.message.includes('stock changed'))return {error:'O estoque mudou durante a conferência. Cancele e reabra para atualizar os saldos antes de contar novamente.'};
+      if(error?.message.includes('unfinished count'))return {error:'Faltam itens da primeira contagem. Confira todas as páginas.'};
+      if(error)return {error:'Não foi possível aprovar o inventário. Atualize a página e confira os itens.'};
+      revalidatePath(path);
+      revalidatePath(`${path}/movements`);
+    }else{
+      const {error}=await supabase.rpc('cancel_inventory',{...scope,p_count_id:p.count_id,p_reason:p.reason,p_reopen:p.intent==='reopen'});
+      if(error)return {error:'Não foi possível cancelar a contagem. Confira a situação no histórico.'};
+    }
+  }
+  revalidatePath(`${path}/inventory`);
+  return {message:p.intent==='count'?'Contagem salva.':'Inventário atualizado.'};
 }
-export async function countInventoryLine(form:FormData){
-  const p=scopeSchema.extend({count_id:z.uuid(),line_id:z.uuid(),quantity:z.coerce.number().min(0),second:z.string().optional()}).parse(Object.fromEntries(form));
-  const {supabase,membership}=await getScope(p.company_id,p.branch_id);
-  if(!['owner','admin','manager'].includes(membership.role))throw new Error('Permissão insuficiente.');
-  const {error}=await supabase.rpc('count_inventory_line',{p_count_id:p.count_id,p_line_id:p.line_id,p_quantity:p.quantity,p_second:p.second==='true'});
-  if(error)throw new Error('Não foi possível salvar a contagem.');
-  revalidatePath(`/app/${p.company_id}/${p.branch_id}/stock/inventory`);
-}
-export async function approveInventory(form:FormData){
-  const p=scopeSchema.extend({count_id:z.uuid()}).parse(Object.fromEntries(form));
-  const {supabase,membership}=await getScope(p.company_id,p.branch_id);
-  if(!['owner','admin','manager'].includes(membership.role))throw new Error('Permissão insuficiente.');
-  const {error}=await supabase.rpc('approve_inventory',{p_count_id:p.count_id});
-  if(error)throw new Error(error.message.includes('stock changed')?'O estoque mudou durante a contagem. Reabra uma contagem atualizada.':'Não foi possível aprovar o inventário.');
-  revalidatePath(`/app/${p.company_id}/${p.branch_id}/stock/inventory`);
-}
+
 export async function requestTransfer(form:FormData){
   const p=scopeSchema.extend({to_branch_id:z.uuid(),from_product_id:z.uuid(),to_product_id:z.uuid(),quantity:z.coerce.number().positive()}).parse(Object.fromEntries(form));
   const {supabase,membership}=await getScope(p.company_id,p.branch_id);

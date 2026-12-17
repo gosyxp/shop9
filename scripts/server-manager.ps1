@@ -1,8 +1,9 @@
-param(
+﻿param(
   [Parameter(Mandatory = $true)][string]$InstanceRoot,
   [string]$AppRoot = (Split-Path $PSScriptRoot -Parent),
   [int]$HttpPort = 3107,
-  [string]$BackupDir
+  [string]$BackupDir,
+  [switch]$CheckInternet
 )
 
 $ErrorActionPreference = 'Stop'
@@ -98,7 +99,10 @@ function Refresh-Status {
     $health = Invoke-RestMethod -Uri "http://127.0.0.1:$HttpPort/api/local/status" -TimeoutSec 2
     $http = $health.server -eq 'available' -and $health.database -eq 'available'
   } catch { }
-  $external = Test-ExternalTcp
+  $internet = 'não testada'
+  if ($CheckInternet) {
+    $internet = if (Test-ExternalTcp) { 'ALCANÇÁVEL' } else { 'INDISPONÍVEL' }
+  }
   $ip = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object { $_.IPAddress -notlike '127.*' -and $_.PrefixOrigin -ne 'WellKnown' } |
     Select-Object -ExpandProperty IPAddress -First 2) -join ', '
@@ -107,9 +111,19 @@ function Refresh-Status {
   $space = [math]::Round($drive.Free / 1GB, 1)
   $latest = if ($BackupDir -and (Test-Path -LiteralPath $BackupDir)) {
     Get-ChildItem -LiteralPath $BackupDir -Filter 'tr-control-*.json' -File |
-      Sort-Object LastWriteTime -Descending | Select-Object -First 1
+      Sort-Object Name -Descending | Select-Object -First 1
   } else { $null }
-  $backup = if ($latest) { $latest.LastWriteTime.ToString('dd/MM/yyyy HH:mm') } else { 'não encontrado no destino configurado' }
+  $backup = 'não encontrado no destino configurado'
+  if ($latest) {
+    try {
+      $record = Get-Content -LiteralPath $latest.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+      $when = ([DateTimeOffset]$record.createdUtc).ToLocalTime().ToString('dd/MM/yyyy HH:mm')
+      $state = if (-not (Test-Path -LiteralPath (Join-Path $BackupDir $record.archive) -PathType Leaf)) {
+        'arquivo ausente'
+      } elseif ($record.restoreVerified -eq $true) { 'restauração verificada' } else { 'restauração pendente' }
+      $backup = "$when ($state)"
+    } catch { $backup = 'manifesto inválido' }
+  }
   $lanConfig = Join-Path $root 'lan.json'
   $lan = 'desabilitada'
   $devices = 'não configurados'
@@ -134,7 +148,7 @@ function Refresh-Status {
 Servidor HTTP: $(if ($http) { 'ATIVO' } else { 'INDISPONÍVEL' })     PostgreSQL: $(if ($pg) { 'ATIVO' } else { 'PARADO' })
 Serviço HTTP: $(if ($appService) { $appService.Status } else { 'não instalado' })     Serviço PostgreSQL: $(if ($dbService) { $dbService.Status } else { 'não instalado' })
 Operação local: $(if ($http -and $pg) { 'DISPONÍVEL' } else { 'INDISPONÍVEL' })
-Saída TCP externa (1.1.1.1:443): $(if ($external) { 'ALCANCÁVEL' } else { 'INDISPONÍVEL' })
+Saída TCP externa (opcional): $internet
 Versão do pacote: $version     PostgreSQL: $(& (Join-Path $config.PgBin 'postgres.exe') --version)
 Computador: $env:COMPUTERNAME     IPv4: $ip     HTTP: $HttpPort
 Espaço livre: $space GB     Último backup: $backup

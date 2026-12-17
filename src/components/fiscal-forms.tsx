@@ -36,7 +36,7 @@ export function FiscalSettingsForm({companyId,branchId,value}:{companyId:string;
  const [state,action,pending]=useActionState(saveFiscalSettings,{});useRefresh(state.success);
  return <form action={action} className="grid gap-4 md:grid-cols-2 xl:grid-cols-4"><Scope companyId={companyId} branchId={branchId}/>
   <label className="text-xs font-semibold md:col-span-2">Razão social<input className={input} name="legal_name" required maxLength={160} defaultValue={value?.legal_name??''}/></label>
-  <label className="text-xs font-semibold">CNPJ sintético<input className={input} name="cnpj" inputMode="numeric" maxLength={14} defaultValue={value?.cnpj??''}/></label>
+  <label className="text-xs font-semibold">CNPJ ou CPF da filial (sintético)<input className={input} name="cnpj" inputMode="numeric" pattern="[0-9]{11}([0-9]{3})?" maxLength={14} placeholder="Somente números" defaultValue={value?.cnpj??''}/><span className="block mt-1 font-normal">Usado para conferir o destinatário do XML de entrada.</span></label>
   <label className="text-xs font-semibold">Inscrição estadual<input className={input} name="state_registration" maxLength={30} defaultValue={value?.state_registration??''}/></label>
   <label className="text-xs font-semibold">Regime tributário<select className={input} name="tax_regime" defaultValue={value?.tax_regime??''}><option value="">Selecionar</option><option value="simples">Simples Nacional</option><option value="normal">Regime normal</option><option value="mei">MEI</option></select></label>
   <label className="text-xs font-semibold">UF<input className={input} name="uf" maxLength={2} defaultValue={value?.uf??''} placeholder="BA"/></label>

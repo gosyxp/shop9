@@ -5,14 +5,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, FileText, Package, Plus, Search, Trash2, UserRound } from 'lucide-react';
-import { createDirectOrder, createQuote, reviseQuote, type QuoteState } from '@/app/commercial-actions';
-import { formatMoney, parseMoney } from '@/lib/money';
+import { createDirectOrder, createQuote, reviseOrder, reviseQuote, type QuoteState } from '@/app/commercial-actions';
+import { formatMoney, lineAmountCents, parseMoney } from '@/lib/money';
 
 type Customer={id:string;name:string};
 type Seller={id:string;code:string;name:string;active:boolean};
 type Product={id:string;name:string;sku:string|null;unit:string;sale_price_cents:number};
 type Line={product_id:string;quantity:string;discount:string};
-type ExistingQuote={id:string;updated_at:string;customer_id:string;seller_id:string|null;valid_until:string;discount_cents:number;surcharge_cents:number;shipping_cents:number;notes:string;payment_terms:string;delivery_terms:string;lines:{product_id:string;quantity:number;discount_cents:number}[]};
+export type ExistingQuote={id:string;updated_at:string;customer_id:string;seller_id:string|null;valid_until:string;discount_cents:number;surcharge_cents:number;shipping_cents:number;notes:string;payment_terms:string;delivery_terms:string;lines:{product_id:string;quantity:number;discount_cents:number}[]};
 type Props={companyId:string;branchId:string;customers:Customer[];sellers:Seller[];products:Product[];validUntil:string;defaultNotes?:string;initialProductId?:string;existing?:ExistingQuote;kind?:'quote'|'order';assignedSellerId?:string|null};
 
 const moneyInput=(cents:number)=>(cents/100).toFixed(2).replace('.',',');
@@ -21,7 +21,8 @@ const amount=(value:string)=>Number(value.replace(',','.'));
 
 export function QuoteComposer({companyId,branchId,customers,sellers,products,validUntil,defaultNotes='',initialProductId,existing,kind='quote',assignedSellerId}:Props){
   const order=kind==='order';
-  const [state,action,pending]=useActionState<QuoteState,FormData>(existing?reviseQuote:order?createDirectOrder:createQuote,{});
+  const save=order?(existing?reviseOrder:createDirectOrder):(existing?reviseQuote:createQuote);
+  const [state,action,pending]=useActionState<QuoteState,FormData>(save,{});
   const [key,setKey]=useState('');
   const [customerId,setCustomerId]=useState(existing?.customer_id??'');
   const [customerOptions,setCustomerOptions]=useState(customers);
@@ -90,8 +91,8 @@ export function QuoteComposer({companyId,branchId,customers,sellers,products,val
     const product=catalog.find(item=>item.id===line.product_id);
     const quantity=amount(line.quantity);
     const rebate=parseMoney(line.discount);
-    const subtotal=product&&Number.isFinite(quantity)?Math.round(quantity*product.sale_price_cents):0;
-    return {product,quantity,rebate,subtotal,total:subtotal-(rebate??0)};
+    const subtotal=product?lineAmountCents(quantity,product.sale_price_cents):null;
+    return {product,quantity,rebate,subtotal,total:(subtotal??0)-(rebate??0)};
   }),[lines,catalog]);
   const customerMatches=customerQuery.trim()&&remoteCustomers!==null?remoteCustomers:customerOptions.filter(customer=>
     !customerQuery.trim()||normalize(customer.name).includes(normalize(customerQuery.trim())));
@@ -101,15 +102,15 @@ export function QuoteComposer({companyId,branchId,customers,sellers,products,val
   const generalDiscount=parseMoney(discount),extra=parseMoney(surcharge),freight=parseMoney(shipping);
   const total=subtotal-(generalDiscount??0)+(extra??0)+(freight??0);
   const activeSellers=sellers.filter(seller=>seller.active);
-  const defaultSellerId=existing?.seller_id??assignedSellerId??(activeSellers.length===1?activeSellers[0].id:'');
+  const defaultSellerId=existing?(existing.seller_id??''):assignedSellerId??(activeSellers.length===1?activeSellers[0].id:'');
   const sellerLocked=Boolean(assignedSellerId&&!existing);
-  const valid=Boolean(key&&customerId&&expiry&&lines.length&&selected.every(line=>line.product&&line.quantity>0&&Number.isFinite(line.quantity)&&line.rebate!==null&&line.total>=0)&&new Set(lines.map(line=>line.product_id)).size===lines.length&&generalDiscount!==null&&extra!==null&&freight!==null&&total>0);
+  const valid=Boolean(key&&customerId&&expiry&&lines.length&&selected.every(line=>line.product&&line.quantity>0&&line.quantity<=999999&&line.subtotal!==null&&line.rebate!==null&&line.total>=0)&&new Set(lines.map(line=>line.product_id)).size===lines.length&&generalDiscount!==null&&generalDiscount<=subtotal&&extra!==null&&freight!==null&&Number.isSafeInteger(total)&&total>0);
   const update=(index:number,patch:Partial<Line>)=>setLines(current=>current.map((line,position)=>position===index?{...line,...patch}:line));
   const add=(product:Product)=>{
     setLines(current=>{
       const index=current.findIndex(line=>line.product_id===product.id);
       if(index<0)return [...current,{product_id:product.id,quantity:'1',discount:'0,00'}];
-      return current.map((line,position)=>position===index?{...line,quantity:String((Number.isFinite(amount(line.quantity))?amount(line.quantity):0)+1)}:line);
+      return current.map((line,position)=>position===index?{...line,quantity:String(Number(((Number.isFinite(amount(line.quantity))?amount(line.quantity):0)+1).toFixed(4)))}:line);
     });
     setQuery('');setRemoteResults(null);setSearchError(false);
     searchRef.current?.focus();
@@ -143,6 +144,7 @@ export function QuoteComposer({companyId,branchId,customers,sellers,products,val
       <label className="quote-notes">Condições de pagamento<textarea name="payment_terms" maxLength={500} rows={2} defaultValue={existing?.payment_terms??''} placeholder="Ex.: à vista na entrega; financiamento sujeito à aprovação"/></label>
       <label className="quote-notes">Entrega ou retirada<textarea name="delivery_terms" maxLength={500} rows={2} defaultValue={existing?.delivery_terms??''} placeholder="Ex.: retirada na loja; entrega em até 5 dias úteis"/></label>
       <label className="quote-notes">Observações comerciais<textarea name="notes" maxLength={2000} rows={3} defaultValue={existing?.notes??defaultNotes} placeholder="Prazo, instalação ou outros detalhes para o cliente"/></label>
+      {selected.some(line=>line.product&&line.subtotal===null)&&<p role="alert" className="quote-error">Confira o valor e use quantidades com até quatro casas decimais.</p>}
       <button className="quote-save" disabled={!valid||pending}>{pending?'Salvando...':existing?'Salvar alterações':order?'Criar pedido':'Criar orçamento'}<Plus size={20}/></button>
       <p className="quote-disclaimer">{order?'Pedido comercial pendente e não fiscal. O estoque e o financeiro mudam apenas na venda concluída.':'Proposta comercial não fiscal. Criar orçamento não movimenta estoque nem financeiro.'}</p>
       {state.error&&<p role="alert" className="quote-error">{state.error}</p>}

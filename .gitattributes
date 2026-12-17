@@ -1,0 +1,3 @@
+# Fiscal XSDs are checked byte-for-byte against the pinned ZIP, including original line endings.
+assets/fiscal-schemas/**/*.xsd -text -whitespace
+assets/fiscal-schemas/**/*.zip binary

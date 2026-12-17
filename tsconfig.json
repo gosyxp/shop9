@@ -10,6 +10,7 @@
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",
@@ -137,6 +138,9 @@
   ],
   "exclude": [
     "node_modules",
+    "terminal/node_modules",
+    ".local-demo",
+    "output",
     "dist",
     "TR-CONTROL-DEMONSTRACAO"
   ]

@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory = $true)][string]$PackageRoot,
   [Parameter(Mandatory = $true)][string]$DataRoot,
   [int]$PgPort = 54329,
@@ -15,6 +15,10 @@ if (([System.IO.Path]::GetPathRoot($DataRoot)).Length -lt 3 -or (Test-Path -Lite
 if ($package -match '[^\x00-\x7F]') {
   throw 'O PostgreSQL deste pacote exige caminho de programa sem caracteres acentuados.'
 }
+if ($root.StartsWith("$package\", [StringComparison]::OrdinalIgnoreCase)) {
+  throw 'A pasta de dados deve ficar fora do pacote.'
+}
+& (Join-Path $package 'app\scripts\verify-server-package.ps1') -PackageRoot $package
 if ($PgPort -lt 1024 -or $PgPort -gt 65535 -or $HttpPort -lt 1024 -or $HttpPort -gt 65535 -or $PgPort -eq $HttpPort) {
   throw 'Portas inválidas.'
 }
@@ -47,6 +51,9 @@ $backupInput = (Read-Host 'Diretório de backups (Enter para pasta backups da in
 $backupDir = if ($backupInput) { [System.IO.Path]::GetFullPath($backupInput) } else { Join-Path $root 'backups' }
 if ($backupInput -and ([System.IO.Path]::GetPathRoot($backupInput)).Length -lt 3) { throw 'Diretório de backup deve ser absoluto.' }
 $dataDir = Join-Path $root 'data'
+if ($backupDir.TrimEnd('\') -eq $package -or $backupDir.StartsWith("$package\", [StringComparison]::OrdinalIgnoreCase)) {
+  throw 'Escolha um destino de backup fora da pasta do programa.'
+}
 if ($backupDir.Equals($dataDir,[StringComparison]::OrdinalIgnoreCase) -or
     $backupDir.StartsWith("$dataDir\",[StringComparison]::OrdinalIgnoreCase)) {
   throw 'Backup não pode ficar dentro dos dados ativos PostgreSQL.'
@@ -112,6 +119,13 @@ if ($ProvisionOnly) { Write-Output "Provisionamento local concluído: $root"; re
 $serviceScript = Join-Path $app 'scripts\service-windows.ps1'
 & $serviceScript -Action install -InstanceRoot $root -PackageRoot $package -HttpPort $HttpPort
 & $serviceScript -Action start -InstanceRoot $root -PackageRoot $package -HttpPort $HttpPort
-$health = Invoke-RestMethod -Uri "http://127.0.0.1:$HttpPort/api/local/status" -TimeoutSec 30
+$health = $null
+for ($attempt = 0; $attempt -lt 30; $attempt++) {
+  try {
+    $health = Invoke-RestMethod -Uri "http://127.0.0.1:$HttpPort/api/local/status" -TimeoutSec 2
+    if ($health.server -eq 'available' -and $health.database -eq 'available') { break }
+  } catch { }
+  Start-Sleep -Seconds 1
+}
 if ($health.server -ne 'available' -or $health.database -ne 'available') { throw 'Serviços não ficaram saudáveis.' }
 Write-Output "TR Control Server instalado em http://127.0.0.1:$HttpPort/login"

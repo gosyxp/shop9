@@ -30,7 +30,7 @@ function showDiagnostics(result) {
   external.textContent = result.external === 'connected'
     ? 'Saída TCP externa: alcançável (não necessária para venda local)'
     : 'Saída TCP externa: sem resposta (a venda local deve continuar se servidor e rede estiverem disponíveis)';
-  $('diagnostics').append(external);
+  if (result.external !== 'skipped') $('diagnostics').append(external);
   if (result.detail) {
     const detail = document.createElement('p');
     detail.textContent = result.detail;
@@ -52,9 +52,9 @@ async function save() {
 }
 
 async function test() {
-  message('Testando servidor e saída externa...');
+  message('Testando comunicação...');
   try {
-    const result = await window.terminal.test($('server').value);
+    const result = await window.terminal.test($('server').value, $('check-internet').checked);
     showDiagnostics(result);
     message(result.state === 'available' ? 'Conexão local pronta.' : 'Verifique o diagnóstico acima.', result.state !== 'available');
   } catch (error) { message(error.message, true); }

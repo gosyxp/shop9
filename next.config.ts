@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   ...(process.env.TR_CONTROL_PACKAGE === '1' ? { output: 'standalone' as const } : {}),
   reactStrictMode: true,
   poweredByHeader: false,
-  serverExternalPackages: ['@electric-sql/pglite'],
+  serverExternalPackages: ['@electric-sql/pglite', 'pg'],
   experimental: { serverActions: { bodySizeLimit: '12mb' } },
   async headers() {
     return [

@@ -13,6 +13,10 @@
     "electron": "45.7.0",
     "electron-builder": "26.18.0"
   },
+  "overrides": {
+    "tar": "8.1.9",
+    "app-builder-lib": { "semver": "7.8.6" }
+  },
   "build": {
     "appId": "br.com.trdesign.trcontrol.terminal",
     "productName": "TR Control Terminal",

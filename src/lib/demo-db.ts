@@ -1,3 +1,4 @@
+import { databaseApi } from '@/lib/database-api';
 import 'server-only';
 import { readFile, readdir, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -9,13 +10,11 @@ import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 import { acquireLocalDbLock } from '@/lib/local-db-lock.mjs';
 
 const DEMO_USER='00000000-0000-4000-8000-000000000099';
-type Result<T=unknown>={data:T;error:null|{message:string;code?:string};count?:number|null};
 declare global {
   var __trControlDemoDb:Promise<PGlite>|undefined;
   var __trControlDemoQueue:Promise<void>|undefined;
 }
 const root=process.cwd();
-const validIdentifier=(value:string)=>{if(!/^[a-z_][a-z0-9_]*$/.test(value))throw new Error('Identificador inválido.');return value;};
 const makeCpf=(base:string)=>{const digits=[...base].map(Number);for(let n=9;n<=10;n++){const sum=digits.reduce((s,d,i)=>s+d*(n+1-i),0);digits.push((sum*10%11)%10);}return digits.join('');};
 
 async function applyMigrations(db:PGlite,fresh:boolean){
@@ -345,75 +344,10 @@ async function withIdentity<T>(work:(database:PGlite)=>Promise<T>):Promise<T>{
     try{return await work(database);}finally{await database.exec('reset role');}
   });
 }
-const failure=(cause:unknown):Result<null>=>({data:null,error:{message:cause instanceof Error?cause.message:'Falha local',code:(cause as {code?:string})?.code}});
-type Filter={column:string;operator:'='|'<>'|'<'|'<='|'>'|'>=';value:unknown};
-class DemoQuery{
-  private fields='*';private head=false;private counted=false;private filters:Filter[]=[];private includes:{column:string;values:unknown[]}[]=[];
-  private disjunction:{column:string;value:string}[]=[];private sort?:{column:string;ascending:boolean};private max?:number;private mode:'select'|'update'='select';private patch?:Record<string,unknown>;
-  constructor(private table:string){validIdentifier(table);}
-  select(fields:string,options?:{count?:string;head?:boolean}){this.fields=fields;this.head=Boolean(options?.head);this.counted=options?.count==='exact';return this;}
-  update(value:Record<string,unknown>){this.mode='update';this.patch=value;return this;}
-  eq(column:string,value:unknown){this.filters.push({column:validIdentifier(column),operator:'=',value});return this;}
-  neq(column:string,value:unknown){this.filters.push({column:validIdentifier(column),operator:'<>',value});return this;}
-  gte(column:string,value:unknown){this.filters.push({column:validIdentifier(column),operator:'>=',value});return this;}
-  lt(column:string,value:unknown){this.filters.push({column:validIdentifier(column),operator:'<',value});return this;}
-  in(column:string,values:unknown[]){this.includes.push({column:validIdentifier(column),values});return this;}
-  or(value:string){this.disjunction=value.split(',').map(part=>{const match=/^([a-z_]+)\.eq\.(.+)$/.exec(part);if(!match)throw new Error('Filtro inválido.');return {column:validIdentifier(match[1]),value:match[2]};});return this;}
-  order(column:string,options?:{ascending?:boolean}){this.sort={column:validIdentifier(column),ascending:options?.ascending!==false};return this;}
-  limit(value:number){this.max=Math.max(0,Math.min(value,1000));return this;}
-  single(){return this.execute(true,false);}
-  maybeSingle(){return this.execute(true,true);}
-  then<TResult1=Result<unknown>,TResult2=never>(resolve?:((value:Result<unknown>)=>TResult1|PromiseLike<TResult1>)|null,reject?:((reason:unknown)=>TResult2|PromiseLike<TResult2>)|null){return this.execute(false,false).then(resolve,reject);}
-  private async execute(single:boolean,optional:boolean):Promise<Result<unknown>>{
-    try{return await withIdentity(async database=>{
-      const params:unknown[]=[];const clause:string[]=[];
-      for(const filter of this.filters){params.push(filter.value);clause.push(`${filter.column} ${filter.operator} $${params.length}`);}
-      for(const group of this.includes){if(!group.values.length){clause.push('false');continue;}const terms=group.values.map(value=>{params.push(value);return `$${params.length}`;});clause.push(`${group.column} in (${terms.join(',')})`);}
-      if(this.disjunction.length){const terms=this.disjunction.map(item=>{params.push(item.value);return `${item.column}=$${params.length}`;});clause.push(`(${terms.join(' or ')})`);}
-      const where=clause.length?` where ${clause.join(' and ')}`:'';
-      if(this.mode==='update'){
-        const changes=Object.entries(this.patch??{}).map(([column,value])=>{params.push(value);return `${validIdentifier(column)}=$${params.length}`;});
-        await database.query(`update public.${this.table} set ${changes.join(',')} ${where}`,params);
-        return {data:null,error:null};
-      }
-      const embed=[...this.fields.matchAll(/(?:(\w+):)?(\w+)\(([^)]*)\)/g)];
-      const baseFields=this.fields.replace(/(?:\w+:)?\w+\([^)]*\),?/g,'').split(',').map(value=>value.trim()).filter(Boolean);
-      const columns=baseFields.includes('*')?'*':baseFields.map(validIdentifier).join(',')||'id';
-      const countResult=this.counted?await database.query(`select count(*)::int as total from public.${this.table}${where}`,params):null;
-      const count=countResult?Number((countResult.rows[0] as {total:number}).total):null;
-      if(this.head&&this.counted)return {data:null,error:null,count};
-      const order=this.sort?` order by ${this.sort.column} ${this.sort.ascending?'asc':'desc'}`:'';
-      const limit=this.max!==undefined?` limit ${this.max}`:'';
-      const result=await database.query(`select ${columns} from public.${this.table}${where}${order}${limit}`,params);
-      const data=result.rows as Record<string,unknown>[];
-      for(const row of data)for(const relation of embed){
-        const alias=relation[1]||relation[2],table=relation[2],fields=relation[3].split(',').map(validIdentifier);
-        const fk=table==='companies'?'company_id':table==='stock_locations'?'location_id':table==='products'?'product_id':undefined;
-        if(!fk)continue;
-        const id=row[fk];if(!id){row[alias]=null;continue;}
-        const related=await database.query(`select ${fields.join(',')} from public.${validIdentifier(table)} where id=$1 limit 1`,[id]);
-        row[alias]=related.rows[0]??null;
-      }
-      if(single){if(data.length===0)return optional?{data:null,error:null}:{data:null,error:{message:'Nenhum registro',code:'PGRST116'}};return {data:data[0],error:null};}
-      return {data,error:null,count};
-    });}catch(cause){console.error('Consulta da demonstração:',this.table,cause instanceof Error?cause.message:'Falha local');return failure(cause);}
-  }
-}
-const tableFunctions=new Set(['search_products','search_customers','stock_dashboard','stock_replenishment','stock_stagnant_products','dashboard_period','import_products','quote_customer_summary','salesperson_options','salesperson_performance','company_logo_data']);
 export function createDemoClient(){
   return {
     auth:{getUser:async()=>({data:{user:{id:DEMO_USER,email:'demo.local@trcontrol.test'}},error:null}),signOut:async()=>({error:null})},
-    from:(table:string)=>new DemoQuery(table),
-    rpc:(name:string,args:Record<string,unknown>)=>{
-      const promise=withIdentity(async database=>{
-        const columns=Object.keys(args);const values=Object.values(args);
-        const signature=columns.map((column,index)=>`${validIdentifier(column)} => $${index+1}`).join(',');
-        const table=tableFunctions.has(name);
-        const sql=table?`select * from public.${validIdentifier(name)}(${signature})`:`select public.${validIdentifier(name)}(${signature}) as value`;
-        const result=await database.query(sql,values);
-        return table?result.rows:(result.rows[0] as {value?:unknown}|undefined)?.value;
-      }).then(data=>({data,error:null}),failure);
-      return Object.assign(promise,{single:async()=>{const result=await promise;return result.error?result:{...result,data:Array.isArray(result.data)?result.data[0]??null:result.data};}});
-    },
+    ...databaseApi(work => withIdentity(database => work((sql, params) =>
+      database.query<Record<string, unknown>>(sql, params)))),
   };
 }

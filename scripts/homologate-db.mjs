@@ -850,10 +850,13 @@ try {
       [a.company_id,a.branch_id,'2026-12-01','2026-12-31']),'operador não consulta comissões');
   });
   await identity(users[0],async()=>{
+    const recipient='11222333000181',supplierTaxId='04252011000110';
+    await db.query('select public.save_fiscal_establishment($1,$2,$3,$4,null,null,null,null,null,null,null)',
+      [a.company_id,a.branch_id,'Empresa sintética',recipient]);
     const xmlKey='12345678901234567890123456789012345678901234';
-    const xml=`<?xml version="1.0"?><NFe><infNFe Id="NFe${xmlKey}"><emit><CNPJ>00000000000000</CNPJ><xNome>Fornecedor sintetico R19</xNome></emit><det nItem="1"><prod><cProd>XML-TEST-1</cProd><xProd>Produto XML sintetico</xProd><qCom>2</qCom><vUnCom>3.00</vUnCom><vProd>6.00</vProd></prod></det></infNFe></NFe>`;
+    const xml=`<?xml version="1.0"?><NFe><infNFe Id="NFe${xmlKey}"><emit><CNPJ>${supplierTaxId}</CNPJ><xNome>Fornecedor sintetico R19</xNome></emit><dest><CNPJ>${recipient}</CNPJ></dest><det nItem="1"><prod><cProd>XML-TEST-1</cProd><xProd>Produto XML sintetico</xProd><qCom>2</qCom><vUnCom>3.00</vUnCom><vProd>6.00</vProd></prod></det></infNFe></NFe>`;
     const hash=crypto.createHash('sha256').update(xml).digest('hex');
-    const parsed={access_key:xmlKey,supplier_name:'Fornecedor sintetico R19',supplier_tax_id:'00000000000000',
+    const parsed={access_key:xmlKey,supplier_name:'Fornecedor sintetico R19',supplier_tax_id:supplierTaxId,recipient_tax_id:recipient,
       invoice_number:'1',issued_at:'2026-12-12T12:00:00-03:00',invoice_total_cents:600,product_total_cents:600,
       invoice_details:{freight_cents:0,insurance_cents:0,discount_cents:0,other_cents:0,ipi_cents:0,
         st_cents:0,fcp_st_cents:0,import_tax_cents:0,returned_ipi_cents:0,installments:[]},
@@ -890,7 +893,7 @@ try {
     await denied(()=>db.query(stage,[a.company_id,a.branch_id,JSON.stringify(parsed),xml,hash]),
       'chave fiscal importada nao pode ser preparada novamente');
     const bulkKey='22345678901234567890123456789012345678901234';
-    const bulkXml=`<?xml version="1.0"?><NFe><infNFe Id="NFe${bulkKey}">${'x'.repeat(100)}</infNFe></NFe>`;
+    const bulkXml=`<?xml version="1.0"?><NFe><infNFe Id="NFe${bulkKey}"><emit><CNPJ>${supplierTaxId}</CNPJ></emit><dest><CNPJ>${recipient}</CNPJ></dest></infNFe></NFe>`;
     const bulkHash=crypto.createHash('sha256').update(bulkXml).digest('hex');
     const bulkItems=Array.from({length:150},(_,index)=>({number:index+1,supplier_code:`XML-BULK-${index+1}`,
       name:`Produto sintetico ${index+1}`,unit:'UN',barcode:'',ncm:'',quantity:'1',unit_cost_raw:'1.00',

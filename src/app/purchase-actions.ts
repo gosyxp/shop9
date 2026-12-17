@@ -55,6 +55,7 @@ export async function purchaseAction(_previous:PurchaseState,form:FormData):Prom
   if(result.error){
     if(result.error.message.includes('replenishment no longer required'))return {error:'O produto não precisa mais de reposição. Atualize a página.'};
     if(result.error.message.includes('receipt exceeds order'))return {error:'Quantidade recebida maior que o saldo do pedido.'};
+    if(result.error.message.includes('receipt amount too small'))return {error:'O recebimento ou o saldo restante ficaria sem valor em centavos. Agrupe as quantidades e confira o custo cotado.'};
     if(result.error.message.includes('idempotency key reused'))return {error:'Esta operação já foi utilizada com outros dados. Atualize a página.'};
     return {error:'Operação de compra não concluída. Confira o estado, os dados e as permissões.'};
   }

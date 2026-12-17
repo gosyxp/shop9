@@ -48,3 +48,17 @@
 @media(max-width:1100px){.tr-premium-top-right>a,.tr-premium-user summary>span,.tr-premium-user summary>svg{display:none}.tr-premium-top-right{gap:7px}}
 @media(max-width:750px){.tr-premium{display:block}.tr-premium-sidebar{display:none}.tr-premium-top{min-height:64px;padding:10px 12px}.tr-premium-body{padding:12px}.tr-premium-global-search{width:47vw}.tr-premium-drawer aside{background:linear-gradient(170deg,#0b1220,#12335b)}}
 @media print{.tr-premium-body :is(.tr-card,.premium-panel){box-shadow:none}.tr-premium-body{max-width:none}}
+.tr-premium :where(a,button,summary,input,select,textarea):focus-visible {
+  outline: 3px solid #2998ec;
+  outline-offset: 3px;
+}
+.tr-premium-body, .tr-premium-center { min-width: 0; }
+.tr-premium-body :where(button,a)[aria-disabled=true], .tr-premium-body button:disabled { cursor: not-allowed; }
+@media (max-width: 640px) {
+  .tr-premium-top .tr-premium-global-search { flex: 1; min-width: 0; width: auto; }
+  .tr-premium-global-search input { min-width: 0; font-size: 16px; }
+  .tr-premium :is(.tr-premium-sidebar,.tr-premium-drawer) nav a { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-premium *, .tr-premium *::before, .tr-premium *::after { transition-duration: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}

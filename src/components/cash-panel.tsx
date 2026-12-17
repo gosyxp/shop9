@@ -15,10 +15,14 @@ const initial:CashState={};
 function CashForm({companyId,branchId,intent,sessionId,manager}:{
   companyId:string;branchId:string;intent:'open'|'supply'|'withdrawal'|'close';sessionId?:string;manager:boolean;
 }){
-  const [state,action,pending]=useActionState(cashAction,initial);
   const [key,setKey]=useState('');
   useEffect(()=>{queueMicrotask(()=>setKey(crypto.randomUUID()));},[]);
-  useEffect(()=>{if(state.message)queueMicrotask(()=>setKey(crypto.randomUUID()));},[state.message]);
+  const [state,action,pending]=useActionState(async (previous:CashState,form:FormData)=>{
+    const result=await cashAction(previous,form);
+    // Retries keep their key. Two successful withdrawals may have identical messages.
+    if(result.message)setKey(crypto.randomUUID());
+    return result;
+  },initial);
   if((intent==='supply'||intent==='withdrawal')&&!manager)return null;
   const title={open:'Abrir caixa',supply:'Suprimento',withdrawal:'Sangria',close:'Fechar caixa'}[intent];
   return <form action={action} className="grid gap-3 rounded-xl border border-[#e3e9f1] p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">

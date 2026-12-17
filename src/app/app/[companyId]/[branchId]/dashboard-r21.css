@@ -12,3 +12,43 @@
 .tr-premium.tr-dark .premium-dashboard{color:#e9f1fb}.tr-premium.tr-dark .premium-kpi.blue,.tr-premium.tr-dark .premium-kpi.purple{border-color:#385a7c;background:#1b3654}.tr-premium.tr-dark .premium-kpi.green{border-color:#2f6b52;background:#173a32}.tr-premium.tr-dark .premium-kpi.red{border-color:#784455;background:#42283b}.tr-premium.tr-dark .premium-kpi.gold{border-color:#776547;background:#413a2e}
 @media(max-width:1100px){.premium-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.premium-row-main{grid-template-columns:1.4fr 1fr}.premium-row-secondary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.premium-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.premium-row-main,.premium-row-secondary,.premium-row-bottom{grid-template-columns:1fr}}
+/* Keep period controls in the panel and let currency values wrap on narrow screens. */
+.premium-dashboard .dashboard-heading { margin-right:auto; min-width:0; overflow-wrap:anywhere; }
+.premium-dashboard .dashboard-heading h1 { font-size:clamp(1.1rem,1.55vw,1.55rem); font-weight:760; letter-spacing:-.025em; }
+.premium-dashboard .dashboard-heading p { font-size:.82rem; margin-top:3px; color:#516987; }
+.premium-dashboard .premium-period button { border-color:#075bc5; background:#075bc5; color:white; }
+.premium-dashboard .premium-period :is(button,label), .premium-dashboard .premium-custom-range summary { min-height:40px; font-size:.81rem; }
+.premium-dashboard .premium-period select:focus-visible { outline:2px solid #1970d8; }
+.premium-dashboard .premium-custom-range form :is(label,input,button) { font-size:.8rem; }
+.premium-dashboard :is(strong,dd) { font-variant-numeric:tabular-nums; }
+.premium-dashboard :is(.premium-kpi strong,.premium-operational-links strong,.premium-panel-title h2,.premium-finance-line strong,.premium-list-line strong) { white-space:normal; overflow-wrap:anywhere; }
+.premium-dashboard :is(.premium-panel-foot,.premium-finance-line) { flex-wrap:wrap; }
+.premium-dashboard :is(.premium-stock-alerts-list,.premium-operational-links,.premium-list-line,.premium-comparison,.premium-tally) { overflow-wrap:anywhere; }
+.premium-dashboard .premium-bars>div { grid-template-columns:58px 1fr auto; }
+.premium-dashboard .premium-bars i { min-width:0; }
+.premium-dashboard .premium-chart-labels:has(>span:only-child) { justify-content:center; }
+.premium-dashboard :is(.premium-kpi small,.premium-comparison small,.premium-owner-snapshot small,.premium-panel>small,.premium-note) { font-size:.75rem; line-height:1.45; }
+.premium-dashboard .premium-row-bottom .premium-panel { overflow-x:auto; }
+.premium-dashboard table td:nth-child(2) { overflow-wrap:anywhere; }
+.tr-premium.tr-dark .premium-dashboard :is(.dashboard-heading p,.premium-period label,.premium-period select,.premium-custom-range summary,.premium-kpi small,.premium-note) { color:#c9ddf2; }
+.tr-premium.tr-dark .premium-dashboard .premium-owner-snapshot>a { background:#172338; border-color:#344965; color:#e9f1fb; }
+.tr-premium.tr-dark .premium-dashboard .premium-owner-snapshot small { color:#c9ddf2; }
+@media(max-width:900px) {
+  .premium-dashboard .dashboard-heading { width:100%; }
+  .premium-dashboard .premium-kpi { flex-direction:column; gap:5px; }
+  .premium-dashboard .premium-kpi-icon { width:32px; height:32px; }
+  .premium-dashboard .premium-kpi-icon svg { width:21px; height:21px; }
+}
+@media(max-width:700px) {
+  .premium-dashboard .premium-custom-range { width:100%; }
+  .premium-dashboard .premium-custom-range summary { width:fit-content; }
+  .premium-dashboard .premium-custom-range form { position:static; flex-wrap:wrap; box-shadow:none; margin-top:6px; }
+  .premium-dashboard .premium-custom-range form label { flex:1; min-width:125px; }
+  .premium-dashboard .premium-custom-range form input { min-width:0; width:100%; }
+  .premium-dashboard :is(.premium-kpis,.premium-owner-snapshot)>:last-child { grid-column:1/-1; }
+  .premium-dashboard .premium-chart svg { height:auto; }
+}
+@media(max-width:370px) {
+  .premium-dashboard :is(.premium-kpis,.premium-owner-snapshot) { grid-template-columns:1fr; }
+  .premium-dashboard .premium-period { flex-wrap:wrap; }
+}

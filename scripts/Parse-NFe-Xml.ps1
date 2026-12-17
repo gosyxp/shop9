@@ -35,6 +35,13 @@ try{
   if($key -notmatch '^NFe[0-9]{44}$'){throw 'Chave de acesso da NF-e invalida.'}
   $emit=Child $info 'emit';$ide=Child $info 'ide';$total=Child (Child $info 'total') 'ICMSTot'
   $supplierName=Text $emit 'xNome';$supplierTax=Text $emit 'CNPJ'
+  $dest=Child $info 'dest'
+  $recipientCnpj=Text $dest 'CNPJ';$recipientCpf=Text $dest 'CPF'
+  if(($recipientCnpj -and $recipientCpf) -or
+     ($recipientCnpj -and $recipientCnpj -notmatch '^[0-9]{14}$') -or
+     ($recipientCpf -and $recipientCpf -notmatch '^[0-9]{11}$')){
+    throw 'CPF ou CNPJ do destinatario invalido.'
+  }
   if($supplierName.Length -lt 2 -or $supplierName.Length -gt 160 -or $supplierTax -notmatch '^[0-9]{14}$')
     {throw 'Fornecedor invalido ou incompleto.'}
   $lines=@()
@@ -86,6 +93,7 @@ try{
     fcp_st_cents=(Cents $total 'vFCPST');import_tax_cents=(Cents $total 'vII');
     returned_ipi_cents=(Cents $total 'vIPIDevol');installments=$installments}
   $result=@{access_key=$key.Substring(3);supplier_name=$supplierName;supplier_tax_id=$supplierTax;
+    recipient_tax_id=($recipientCnpj+$recipientCpf);
     invoice_number=(Text $ide 'nNF');issued_at=(Text $ide 'dhEmi');
     invoice_total_cents=[int64][Math]::Round([decimal]::Parse($totalText,[Globalization.CultureInfo]::InvariantCulture)*100);product_total_cents=$productTotal;invoice_details=$details;
     items=$lines;note='Leitura estrutural local; sem validacao de autorizacao fiscal.'}

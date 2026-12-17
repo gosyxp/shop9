@@ -2,7 +2,8 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { getScope } from '@/lib/scope';
 import { formatMoney } from '@/lib/money';
-import { generateQuotePdf } from '@/lib/quote-pdf';
+import { generateQuotePdf, type QuotePdfData } from '@/lib/quote-pdf';
+import { generateThermalReceipt } from '@/lib/thermal-receipt';
 
 export const runtime='nodejs';
 type Params={params:Promise<{companyId:string;branchId:string;saleId:string}>};
@@ -53,7 +54,7 @@ export async function GET(request:Request,{params}:Params){
   const returned=(returnsResult.data??[]).reduce((sum,item)=>sum+Number(item.refund_cents),0);
   const notes=returned>0?`Devoluções registradas separadamente: ${formatMoney(returned)}. O total acima é o valor original da venda.`:'';
   const payments=(paymentsResult.data??[]).map(item=>`${paymentLabels[item.method]??item.method}: ${formatMoney(item.amount_cents)}`).join('\n');
-  const pdf=await generateQuotePdf({kind:'sale',number:sale.id.slice(0,8).toUpperCase(),
+  const receipt:QuotePdfData={kind:'sale',number:sale.id.slice(0,8).toUpperCase(),
     issuedAt:sale.completed_at??sale.created_at,validUntil:'',status:sale.status,
     company:{tradeName:company.trade_name,legalName:company.legal_name,taxId:branch.tax_id||company.tax_id,
       address:addressLine(address),phone:profile?.phone??'',whatsapp:profile?.whatsapp??'',email:profile?.email??''},
@@ -62,9 +63,13 @@ export async function GET(request:Request,{params}:Params){
       unitPriceCents:item.unit_price_cents,discountCents:item.discount_cents,totalCents:item.total_cents})),
     subtotalCents:sale.subtotal_cents,discountCents:sale.discount_cents,surchargeCents:sale.surcharge_cents,
     shippingCents:0,totalCents:sale.total_cents,paymentTerms:payments,deliveryTerms:'',notes,thankYou:profile?.thank_you??'',
-    logoPng:logo?new Uint8Array(Buffer.from(logo.data_base64,'base64')):undefined});
-  const download=new URL(request.url).searchParams.get('download')==='1';
+    logoPng:logo?new Uint8Array(Buffer.from(logo.data_base64,'base64')):undefined};
+  const query=new URL(request.url).searchParams;
+  const paper=query.get('paper');
+  const thermal=paper==='58'||paper==='80';
+  const pdf=thermal?await generateThermalReceipt(receipt,paper==='58'?58:80):await generateQuotePdf(receipt);
+  const download=query.get('download')==='1';
   return new Response(Buffer.from(pdf),{headers:{'Content-Type':'application/pdf',
-    'Content-Disposition':`${download?'attachment':'inline'}; filename="comprovante-${sale.id.slice(0,8)}.pdf"`,
+    'Content-Disposition':`${download?'attachment':'inline'}; filename="comprovante-${sale.id.slice(0,8)}${thermal?'-'+paper+'mm':''}.pdf"`,
     'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 }

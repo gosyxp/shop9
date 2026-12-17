@@ -42,7 +42,7 @@ export async function saveFiscalSettings(_previous:FiscalActionState,form:FormDa
     p_tax_regime:optional(form.get('tax_regime')),p_uf:optional(form.get('uf')),
     p_city_ibge:optional(form.get('city_ibge')),p_postal_code:optional(form.get('postal_code')),
     p_street:optional(form.get('street')),p_street_number:optional(form.get('street_number'))});
-  if(error)return {error:'Cadastro fiscal recusado. Confira CNPJ, município, UF e CEP.'};
+  if(error)return {error:'Cadastro fiscal recusado. Confira CNPJ ou CPF, município, UF e CEP.'};
   revalidatePath(`/app/${v.company_id}/${v.branch_id}/fiscal`);
   return {success:'Cadastro fiscal sintético salvo para esta filial.'};
 }

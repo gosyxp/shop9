@@ -6,6 +6,7 @@ import { Brand } from '@/components/brand';
 import { BrandMark } from '@/components/brand-mark';
 import { AuthForm } from '@/components/auth-form';
 import { LoginServerStatus } from '@/components/login-server-status';
+import { demoEnabled } from '@/lib/demo-enabled';
 import { createClient } from '@/lib/supabase/server';
 
 export const metadata = { title: 'Acessar' };
@@ -13,14 +14,13 @@ export const dynamic = 'force-dynamic';
 
 export default async function LoginPage() {
   const local = process.env.TR_CONTROL_MODE === 'local';
-  if (local || (process.env.NEXT_PUBLIC_SUPABASE_URL &&
+  const demo = demoEnabled();
+  if (local || (!demo && process.env.NEXT_PUBLIC_SUPABASE_URL &&
     (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY))) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (user) redirect('/app');
   }
-  const demo = (process.env.NODE_ENV === 'development' && process.env.TR_CONTROL_DEMO === '1') ||
-    (process.env.TR_CONTROL_DEMO_PORTABLE === '1' && process.env.HOSTNAME === '127.0.0.1');
   return <main className="grid min-h-screen lg:grid-cols-[1.04fr_.96fr]">
     <section className="relative hidden overflow-hidden bg-[#071426] px-12 py-10 text-white lg:flex lg:flex-col xl:px-20">
       <div className="absolute -right-40 -top-28 size-[480px] rounded-full bg-[#0065D1] opacity-[.13] blur-[90px]" />
@@ -36,6 +36,6 @@ export default async function LoginPage() {
       </div>
       <div className="relative flex items-center justify-between text-xs text-[#aebbd1]"><span>© {new Date().getFullYear()} TR Design</span><span className="inline-flex items-center gap-1">Gestão completa. Controle inteligente. <ArrowUpRight size={13} /></span></div>
     </section>
-    <section className="flex min-h-screen flex-col bg-[#fbfcff] px-6 py-7 sm:px-12 lg:px-16 xl:px-24"><div className="lg:hidden"><Brand /></div><div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center py-16"><div className="mb-8"><BrandMark size={56} /></div><span className="mb-2 text-xs font-bold uppercase tracking-[.18em] text-[#005DB8]">TR Design · Supreme Edition</span><h2 className="text-[2.5rem] font-semibold leading-tight tracking-[-.055em] text-[#111827]">Sua gestão começa aqui.</h2><p className="mb-7 mt-3 text-sm leading-6 text-[#66738b]">Acesse sua operação local com seu usuário e senha. O estabelecimento será identificado após a autenticação.</p>{demo?<div className="rounded-2xl border border-[#cfe0f7] bg-[#eef6ff] p-5"><strong className="text-sm">Ambiente local de demonstração</strong><p className="mt-2 text-xs leading-5 text-[#536780]">Dados sintéticos, sem conexão com Supabase remoto. Este modo só abre no computador local.</p><Link href="/app" className="mt-4 inline-block rounded-xl bg-[#0065D1] px-5 py-3 text-xs font-bold text-white">Explorar demonstração</Link></div>:<AuthForm local={local} />}<div className="mt-8 border-t border-[#e9edf5] pt-5"><LoginServerStatus local={local}/><p className="mt-3 text-xs text-[#66738b]">TR Control 0.1.0 · prévia local Supreme</p></div></div></section>
+    <section className="flex min-h-screen flex-col bg-[#fbfcff] px-6 py-7 sm:px-12 lg:px-16 xl:px-24"><div className="lg:hidden"><Brand /></div><div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center py-16"><div className="mb-8"><BrandMark size={56} /></div><span className="mb-2 text-xs font-bold uppercase tracking-[.18em] text-[#005DB8]">TR Design · Supreme Edition</span><h2 className="text-[2.5rem] font-semibold leading-tight tracking-[-.055em] text-[#111827]">Sua gestão começa aqui.</h2><p className="mb-7 mt-3 text-sm leading-6 text-[#66738b]">{demo?'Explore as empresas de exemplo e os fluxos de atendimento.':'Entre com seu usuário e senha para acessar os estabelecimentos autorizados.'}</p>{demo?<div className="rounded-2xl border border-[#cfe0f7] bg-[#eef6ff] p-5"><strong className="text-sm">Ambiente local de demonstração</strong><p className="mt-2 text-xs leading-5 text-[#536780]">Dados sintéticos, sem conexão com Supabase remoto. Este modo só abre no computador local.</p><Link href="/app" className="mt-4 inline-block rounded-xl bg-[#0065D1] px-5 py-3 text-xs font-bold text-white">Explorar demonstração</Link></div>:<AuthForm local={local} />}<div className="mt-8 border-t border-[#e9edf5] pt-5">{!demo&&<LoginServerStatus local={local}/>}<p className="mt-3 text-xs text-[#66738b]">TR Control 0.1.0 · prévia local Supreme</p></div></div></section>
   </main>;
 }

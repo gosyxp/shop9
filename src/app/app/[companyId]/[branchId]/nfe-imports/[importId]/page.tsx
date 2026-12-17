@@ -13,7 +13,7 @@ export default async function NfeImportDetail({params}:Params){
   const {supabase,membership}=await getScope(companyId,branchId);
   if(!['owner','admin','manager'].includes(membership.role))notFound();
   const [invoice,lines,products]=await Promise.all([
-    supabase.from('nfe_imports').select('id,access_key,supplier_name,supplier_tax_id,invoice_number,issued_at,invoice_total_cents,product_total_cents,invoice_details,original_xml,xml_sha256,status,imported_at').eq('company_id',companyId).eq('branch_id',branchId).eq('id',importId).maybeSingle(),
+    supabase.from('nfe_imports').select('id,access_key,supplier_name,supplier_tax_id,recipient_tax_id,invoice_number,issued_at,invoice_total_cents,product_total_cents,invoice_details,original_xml,xml_sha256,status,imported_at').eq('company_id',companyId).eq('branch_id',branchId).eq('id',importId).maybeSingle(),
     supabase.from('nfe_import_lines').select('id,number,name,supplier_code,barcode,ncm,quantity,unit,unit_cost_cents,total_cents,icms_cents,ipi_cents,pis_cents,cofins_cents,suggested_product_id,resolved_product_id').eq('company_id',companyId).eq('branch_id',branchId).eq('import_id',importId).order('number'),
     supabase.from('products').select('id,name,sku').eq('company_id',companyId).eq('branch_id',branchId).eq('active',true).eq('kind','product').order('name').limit(500),
   ]);
@@ -37,7 +37,7 @@ export default async function NfeImportDetail({params}:Params){
     document=parsed.document;
   }catch(error){xmlIssue=error instanceof Error?error.message:'XML armazenado indisponível.';}
   const productTotal=Number(record.product_total_cents??items.reduce((sum,line)=>sum+Number(line.total_cents),0));
-  const receiptBlockedReason=xmlIssue??(record.invoice_details===null?'Reenvie este XML para preparar a nota com o leitor atual.':
+  const receiptBlockedReason=xmlIssue??(record.invoice_details===null||!record.recipient_tax_id?'Reenvie o XML original para conferir o destinatário com o leitor atual.':
     document?nfeReceiptBlockReason(document,items):'XML não pode ser conferido.');
   const details=document?.invoice_details;
   const components=details?[
@@ -53,6 +53,7 @@ export default async function NfeImportDetail({params}:Params){
     <header><p className="text-xs font-bold uppercase tracking-[.2em] text-[#0065d1]">Conferência de entrada</p>
       <h1 className="mt-1 text-3xl font-bold">NF-e {record.invoice_number}</h1>
       <p className="mt-1 text-sm text-[#61728a]">{record.supplier_name} · CNPJ {record.supplier_tax_id}</p>
+      <p className="mt-1 text-sm text-[#61728a]">Destinatário · {record.recipient_tax_id??'Documento anterior à conferência de CPF ou CNPJ'}</p>
       <p className="mt-1 text-sm text-[#61728a]">Produtos: {formatMoney(productTotal)} · Total da nota: {formatMoney(record.invoice_total_cents)}</p>
       <p className="mt-1 break-all text-xs text-[#61728a]">Chave: {record.access_key}</p>
       <Link href={xmlHref} className="mt-3 inline-block text-sm font-bold text-[#075bc5]">Baixar XML original para conferência completa →</Link>

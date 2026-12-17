@@ -11,6 +11,7 @@ function xml({unit='0.3333333333',quantity='3.0000',product='1.00',invoice='1.10
 <nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe${key}">
 <ide><nNF>123</nNF><dhEmi>2026-12-15T10:00:00-03:00</dhEmi></ide>
 <emit><xNome>Fornecedor Sintetico R26</xNome><CNPJ>12345678000199</CNPJ></emit>
+<dest><CPF>52998224725</CPF></dest>
 <det nItem="1"><prod><cProd>SINT-R26</cProd><xProd>Produto Sintetico R26</xProd><uCom>UN</uCom><cEAN>7891234567895</cEAN><NCM>19059090</NCM><qCom>${quantity}</qCom><vUnCom>${unit}</vUnCom><vProd>${product}</vProd></prod><imposto><ICMS><ICMS00><vICMS>${tax}</vICMS></ICMS00></ICMS><IPI><IPITrib><vIPI>0.03</vIPI></IPITrib></IPI><PIS><PISAliq><vPIS>0.02</vPIS></PISAliq></PIS><COFINS><COFINSAliq><vCOFINS>0.09</vCOFINS></COFINSAliq></COFINS></imposto></det>
 <total><ICMSTot><vProd>${product}</vProd><vFrete>0.10</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vOutro>0.00</vOutro><vNF>${invoice}</vNF></ICMSTot></total>
 ${duplicate?'<cobr><dup><nDup>001</nDup><dVenc>2027-01-15</dVenc><vDup>1.10</vDup></dup></cobr>':''}
@@ -23,6 +24,7 @@ function parse(input){
 }
 const highPrecision=parse(xml());
 assert.equal(highPrecision.invoice_total_cents,110);
+assert.equal(highPrecision.recipient_tax_id,'52998224725');
 assert.equal(highPrecision.product_total_cents,100);
 assert.equal(highPrecision.items[0].unit_cost_raw,'0.3333333333');
 assert.equal(highPrecision.items[0].unit_cost_cents,33);

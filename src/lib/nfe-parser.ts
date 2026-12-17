@@ -17,7 +17,8 @@ const invoiceDetails=z.object({
   installments:z.array(z.object({number:z.string().min(1).max(20),due_on:z.iso.date(),amount_cents:z.number().int().positive()})).max(120),
 });
 const document=z.object({access_key:z.string().regex(/^\d{44}$/),supplier_name:z.string().min(2).max(160),
-  supplier_tax_id:z.string().regex(/^\d{14}$/),invoice_number:z.string(),issued_at:z.string(),
+  supplier_tax_id:z.string().regex(/^\d{14}$/),recipient_tax_id:z.string().regex(/^(?:\d{11}|\d{14})?$/),
+  invoice_number:z.string(),issued_at:z.string(),
   invoice_total_cents:z.number().int().positive(),product_total_cents:z.number().int().positive(),
   invoice_details:invoiceDetails,items:z.array(item).min(1).max(150),note:z.string()});
 

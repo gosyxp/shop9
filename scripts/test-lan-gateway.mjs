@@ -49,6 +49,7 @@ const stationId = randomUUID();
 const branchId = randomUUID();
 await registerDevice(registryFile, { stationId, name: 'CAIXA-R14', branchId }, pairFile);
 const pair = JSON.parse(await readFile(pairFile, 'utf8'));
+const gatewayToken = randomUUID();
 const upstream = http.createServer((req, res) => {
   res.setHeader('Set-Cookie', 'local_test=1; HttpOnly; SameSite=Strict');
   res.setHeader('Content-Type', 'application/json');
@@ -59,6 +60,7 @@ const upstream = http.createServer((req, res) => {
   }
   res.end(JSON.stringify({ host: req.headers.host, terminalId: req.headers['x-tr-control-terminal-id'],
     branchId: req.headers['x-tr-control-branch-id'],
+    gatewayVerified: req.headers['x-tr-control-gateway'] === gatewayToken,
     secretForwarded: Boolean(req.headers['x-tr-control-station-key']), path: req.url,
     forwarded: req.headers.forwarded, originalHost: req.headers['x-original-host'],
     leaked: req.headers['x-leak'] }));
@@ -76,7 +78,7 @@ assert.equal(validateConfig({ testOnly: true, bindAddress: '127.0.0.1', hostname
 assert.throws(() => validateConfig({ testOnly: true, bindAddress: '127.0.0.1', hostname: 'outro.local',
   port: 3445, upstreamPort: 3115, certificateFile: certFile, privateKeyFile: keyFile,
   registryFile, logFile }), /Certificado não cobre/);
-const gateway = await startGateway(config);
+const gateway = await startGateway({ ...config, gatewayToken });
 const ca = await readFile(caFile);
 
 function memorySocketPair() {
@@ -124,10 +126,12 @@ try {
   assert.equal(valid.body.terminalId, stationId);
   assert.equal(valid.body.branchId, branchId);
   assert.equal(valid.body.secretForwarded, false);
+  assert.equal(valid.body.gatewayVerified, true);
   const sanitized = await request('/echo', { ...stationHeaders,
     'X-TR-Control-Terminal-Id': 'forged', 'X-TR-Control-Branch-Id': randomUUID(), Forwarded: 'host=evil.local',
     'X-Original-Host': 'evil.local', Connection: 'X-Leak', 'X-Leak': 'secret' });
   assert.equal(sanitized.body.terminalId, stationId);
+  assert.equal(sanitized.body.gatewayVerified, true);
   assert.equal(sanitized.body.branchId, branchId);
   assert.equal(sanitized.body.forwarded, undefined);
   assert.equal(sanitized.body.originalHost, undefined);

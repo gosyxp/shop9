@@ -28,9 +28,10 @@ Section "Servidor local" SecServer
   ReadEnvStr $ProgramDataRoot "ProgramData"
   StrCmp $ProgramDataRoot "" 0 +2
     Abort "ProgramData não encontrado."
-  IfFileExists "$INSTDIR\app\server.js" 0 +2
-    Abort "Arquivos de programa já existem. Atualização automática recusada."
-  IfFileExists "$ProgramDataRoot\TR Design\TR Control\Server" 0 +2
+  ; Use a dedicated folder. Never merge with an existing installation or user folder.
+  IfFileExists "$INSTDIR\*.*" 0 +2
+    Abort "Escolha uma nova pasta exclusiva para o servidor. A pasta escolhida já existe."
+  IfFileExists "$ProgramDataRoot\TR Design\TR Control\Server\*.*" 0 +2
     Abort "Diretório de dados já existe. Instalação anterior preservada."
   SetOutPath "$INSTDIR"
   File /r "${PACKAGE_ROOT}\*"
@@ -61,11 +62,17 @@ Section "Uninstall"
   StrCmp $0 0 +3
     MessageBox MB_ICONSTOP "Serviços não foram removidos (código $0). Arquivos e dados preservados."
     Abort "Desinstalação interrompida."
+  SetOutPath "$TEMP"
+  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\app\scripts\remove-server-files.ps1" -PackageRoot "$INSTDIR"' $0
+  StrCmp $0 0 +3
+    MessageBox MB_ICONSTOP "A remoção seletiva não foi concluída. Os arquivos restantes foram preservados."
+    Abort "Desinstalação incompleta."
   Delete "$SMPROGRAMS\TR Control\TR Control Gestão.lnk"
   Delete "$SMPROGRAMS\TR Control\TR Control PDV.lnk"
   Delete "$SMPROGRAMS\TR Control\TR Control Server Manager.lnk"
   RMDir "$SMPROGRAMS\TR Control"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\TRControlServerAlpha"
-  RMDir /r "$INSTDIR"
-  DetailPrint "Dados e backups em ProgramData preservados."
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+  DetailPrint "Dados, backups, arquivos alterados e arquivos externos ao pacote foram preservados."
 SectionEnd

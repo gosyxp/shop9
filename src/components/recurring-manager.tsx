@@ -17,7 +17,7 @@ export function RecurringManager({companyId,branchId,rules}:{companyId:string;br
   const [generateState,generateAction,generating]=useActionState<RecurringState,FormData>(recurringAction,{});
   const [key,setKey]=useState('');
   useEffect(()=>{queueMicrotask(()=>setKey(crypto.randomUUID()));},[]);
-  useEffect(()=>{if(createState.message)queueMicrotask(()=>setKey(crypto.randomUUID()));},[createState.message]);
+  useEffect(()=>{if(createState.message)queueMicrotask(()=>setKey(crypto.randomUUID()));},[createState]);
   return <section className="tr-card rounded-2xl border border-[#e3e9f1] bg-white p-5"><h2 className="text-lg font-semibold">Despesas mensais</h2><p className="mt-1 text-xs text-[#71809a]">Cadastre a regra e gere títulos até a data escolhida. A geração é manual e idempotente; meses com menos dias usam o último dia do mês.</p>
     <form action={createAction} className="mt-4 grid gap-3 text-xs sm:grid-cols-2"><Base companyId={companyId} branchId={branchId} intent="create"/><input type="hidden" name="request_key" value={key}/>
       <label>Descrição<input name="description" required minLength={3} maxLength={200} className={field}/></label><label>Valor mensal (R$)<input name="amount" required inputMode="decimal" className={field}/></label>

@@ -2,7 +2,9 @@
 
 ERP comercial da TR Design. **Gestão completa. Controle inteligente.**
 
-> **Arquitetura oficial:** servidor e PostgreSQL locais, operação comercial sem internet e nuvem complementar. O modo `TR_CONTROL_MODE=local` passou nos ensaios de PostgreSQL nativo e fluxo comercial no loopback; a prova com internet efetivamente bloqueada e a homologação LAN física continuam pendentes. Consulte o [relatório Alpha r13](docs/GTR-RELATORIO-ALPHA-R13.md), o [Terminal Windows](docs/GTR-TERMINAL-WINDOWS.md), o [servidor local](docs/GTR-SERVIDOR-LOCAL.md) e o [roadmap](docs/GTR-ROADMAP-OFFICIAL.md). O modo Supabase descrito abaixo permanece para compatibilidade, sem aprovação como arquitetura operacional final.
+> **Versão de teste para Windows.** As operações essenciais usam o servidor e o PostgreSQL local. A homologação com a internet desligada, o ensaio em rede física e a validação dos instaladores em máquinas limpas continuam pendentes.
+>
+> Consulte o [quadro de continuidade](docs/continuidade.md), a [demonstração portátil](docs/demo-portatil.md), o [servidor e Terminal Windows](docs/operacao-windows.md), a [gestão da equipe](docs/local-staff.md) e os [limites das integrações](docs/pagamentos-e-fiscal.md).
 
 Esta entrega inclui a fundação multiempresa, interface, dashboard baseado no banco, catálogo, busca, importação CSV, livro de estoque, inventário, transferências, PDV, financeiro com conciliação bancária manual e despesas mensais geradas sob comando, clientes com limite de crédito e o fluxo inicial de compras e abastecimento. O projeto Supabase de homologação foi informado, mas ainda faltam credenciais locais e confirmação de que ele é exclusivo de homologação. Não há implantação de produção.
 
@@ -12,7 +14,7 @@ Com Node.js 24.10+ e dependências instaladas (`npm install`), execute `npm run 
 
 Quatro empresas sintéticas representam mercadinho, padaria, loja de materiais elétricos e loja de móveis. A demonstração usa uma identidade local sintética única e **não valida Supabase Auth remoto**. A base PGlite é exclusiva para um processo por vez; a segunda instância é bloqueada. Os testes de banco usam PostgreSQL emulado isolado com RLS.
 
-## Executar localmente
+## Supabase opcional para homologação remota
 
 1. Instale as dependências com `npm install` (Node.js 24.10 ou superior; os scripts de homologação usam `process.loadEnvFile`).
 2. Confirme que o projeto informado `aduadvvxuacbpmajojtf` é **exclusivo de homologação**, separado da produção. As migrações de [`supabase/migrations`](supabase/migrations) estão preparadas em ordem; nenhuma migração deste ciclo foi aplicada remotamente.
@@ -25,8 +27,11 @@ Com confirmação de e-mail ativada, o usuário confirma o endereço antes de en
 
 ## Verificações
 
-`npm run typecheck`, `npm run lint`, `npm run build`, `npm run test:db`, `npm run test:persistence`, `npm run test:crash`, `npm run test:concurrency`, `npm run test:pwa` e `npm run bench:search`. Os testes de persistência, queda e concorrência criam e preservam bases sintéticas isoladas em `.local-demo/`, sem tocar nas bases de recuperação. Na Alpha r13, `npm audit --omit=dev` foi autorizado e passou com zero vulnerabilidades; o Terminal passou em testes de configuração, janela automatizada e integridade do EXE. `check:homolog` depende de ambiente externo. Os resultados e limites atuais constam do [relatório Alpha r13](docs/GTR-RELATORIO-ALPHA-R13.md).
+Com Node 24.10 ou superior, execute `npm ci`, `npm run typecheck`, `npm run lint` e `npm test`. A suíte prepara bases sintéticas para os testes de banco. No Windows também cobre os scripts fiscais e a verificação do pacote de servidor. O teste do esquema compara as funções chamadas pela aplicação com os tipos de retorno do banco.
 
-A arte oficial fornecida pelo proprietário está preservada em [`docs/assets/tr-control-identidade-fornecida.png`](docs/assets/tr-control-identidade-fornecida.png). O proprietário confirmou o registro e autorizou o símbolo ®. A tela de acesso usa a arte integral; uma versão quadrada derivada alimenta a interface, o favicon e a PWA, conforme [`public/brand/README.md`](public/brand/README.md).
+- `npm run build` e `npm run test:http` verificam uma demonstração em porta temporária. Para o standalone configure `TR_CONTROL_BUILD_DIST_DIR=.next-package` antes do teste.
+- `npm run test:native` usa uma pasta nova de teste e uma porta local temporária. Defina `TR_TEST_PG_BIN` com o caminho dos binários de PostgreSQL 17 compatíveis com o Windows.
+- `npm run test:lan` precisa de OpenSSL e testa o gateway no próprio computador. `npm run bench:search` mede consultas até 100 mil produtos sintéticos.
+- `npm run package:demo` usa o build standalone em `.next-package`. Execute `npm run test:portable` sobre uma cópia ainda sem dados. A [documentação Windows](docs/operacao-windows.md) detalha os insumos para os demais pacotes.
 
 Consulte [`docs/architecture.md`](docs/architecture.md) para limites de segurança, estratégia offline e integração futura.

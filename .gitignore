@@ -8,6 +8,7 @@ node_modules
 next-env.d.ts
 .vercel
 .local-demo/
+/.codex-attachments/
 .r21-demo-pgdata*
 .r21-live-*.log
 

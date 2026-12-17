@@ -1,16 +1,11 @@
-// One-shot synthetic test on a fresh copy of dist/candidates/r252/pgdata.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
-import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
-import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
+import { testDatabase } from './synthetic-db.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const dataDir=path.resolve(process.argv[2]??path.join(root,'dist','candidates','r26','v3-finance-pgdata'));
-const db=new PGlite(dataDir,{extensions:{pgcrypto,pg_trgm,unaccent}});
+const db=await testDatabase({before:'202612100046'});
 const one=async(sql,args=[])=>{const result=await db.query(sql,args);return result.rows[0];};
 try{
   for(const name of ['202612100046_r26_nfe_conference.sql','202612100047_r26_v3_nfe_receipt_guard.sql',

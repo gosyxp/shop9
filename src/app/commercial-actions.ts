@@ -14,8 +14,19 @@ const lines=z.array(z.object({product_id:id,quantity:z.number().positive().max(9
 const manager=(role:string)=>['owner','admin','manager'].includes(role);
 function parseItems(value:string){try{return lines.safeParse(JSON.parse(value));}catch{return lines.safeParse(null);}}
 
+const orderInput=quoteInput.omit({valid_until:true}).extend({delivery_due:z.iso.date()});
+const orderRevision=orderInput.extend({document_id:id,expected_updated_at:z.iso.datetime({offset:true})});
+
 export async function createDirectOrder(_previous:QuoteState,form:FormData):Promise<QuoteState>{
-  const parsed=quoteInput.omit({valid_until:true}).extend({delivery_due:z.iso.date()}).safeParse(Object.fromEntries(form));
+  return saveOrder(form,false);
+}
+
+export async function reviseOrder(_previous:QuoteState,form:FormData):Promise<QuoteState>{
+  return saveOrder(form,true);
+}
+
+async function saveOrder(form:FormData,editing:boolean):Promise<QuoteState>{
+  const parsed=editing?orderRevision.safeParse(Object.fromEntries(form)):orderInput.safeParse(Object.fromEntries(form));
   if(!parsed.success)return {error:'Confira cliente, prazo de entrega, produtos e valores.'};
   const v=parsed.data,items=parseItems(v.items);
   const discount=parseMoney(v.discount),surcharge=parseMoney(v.surcharge),shipping=parseMoney(v.shipping);
@@ -23,11 +34,22 @@ export async function createDirectOrder(_previous:QuoteState,form:FormData):Prom
     return {error:'Itens ou valores inválidos.'};
   const {supabase,membership}=await getScope(v.company_id,v.branch_id);
   if(!['owner','admin','manager','operator'].includes(membership.role))return {error:'Sem permissão para criar pedidos.'};
-  const {data,error}=await supabase.rpc('create_direct_order',{p_company_id:v.company_id,p_branch_id:v.branch_id,
+  if(editing&&!manager(membership.role))return {error:'Edição exige perfil de gestão.'};
+  const params={p_company_id:v.company_id,p_branch_id:v.branch_id,
     p_customer_id:v.customer_id,p_delivery_due:v.delivery_due,p_items:items.data,p_discount_cents:discount,
-    p_surcharge_cents:surcharge,p_shipping_cents:shipping,p_notes:v.notes,p_request_key:v.request_key,
-    p_seller_id:v.seller_id||null,p_payment_terms:v.payment_terms,p_delivery_terms:v.delivery_terms});
-  if(error)return {error:error.message.includes('customer unavailable')?'Cliente indisponível.':error.message.includes('product unavailable')?'Produto indisponível.':'Não foi possível criar o pedido. Confira os dados.'};
+    p_surcharge_cents:surcharge,p_shipping_cents:shipping,p_notes:v.notes,
+    p_seller_id:v.seller_id||null,p_payment_terms:v.payment_terms,p_delivery_terms:v.delivery_terms};
+  const {data,error}='document_id' in v&&'expected_updated_at' in v
+    ?await supabase.rpc('revise_pending_order',{...params,p_order_id:v.document_id,p_expected_updated_at:v.expected_updated_at})
+    :await supabase.rpc('create_direct_order',{...params,p_request_key:v.request_key});
+  if(error){
+    if(error.message.includes('order changed'))return {error:'O pedido mudou ou já foi confirmado. Recarregue antes de editar.'};
+    if(error.message.includes('customer unavailable'))return {error:'Cliente indisponível.'};
+    if(error.message.includes('product unavailable'))return {error:'Produto indisponível.'};
+    if(error.message.includes('assigned seller required'))return {error:'Mantenha o vendedor vinculado ao operador do pedido.'};
+    return {error:'Não foi possível salvar o pedido. Confira prazo, vendedor e valores.'};
+  }
+  if(editing)revalidatePath(`/app/${v.company_id}/${v.branch_id}/orders/${data}`);
   revalidatePath(`/app/${v.company_id}/${v.branch_id}/orders`);
   revalidatePath(`/app/${v.company_id}/${v.branch_id}/commercial`);
   return {id:String(data)};

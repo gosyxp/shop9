@@ -1,13 +1,14 @@
 'use client';
 
-import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft, Barcode, BarChart3, CalendarDays, Check, Coffee, CreditCard, Droplets, HandCoins, LayoutGrid, List, LogOut, Maximize2, Milk, Minimize2, Minus, Package, Pause, Plus, ReceiptText, RotateCcw, ScanQrCode, Search, ShieldCheck, ShoppingBag, Star, Store, Trash2, UserRound, UsersRound, Wallet, Warehouse, Wifi, WifiOff } from 'lucide-react';
+import { OfflineCashSale } from '@/components/offline-cash-sale';
 import { saveSale, type PosState } from '@/app/pos-actions';
 import { signOut } from '@/app/actions';
-import { formatMoney } from '@/lib/money';
+import { formatMoney, lineAmountCents } from '@/lib/money';
 import { BrandMark } from '@/components/brand-mark';
 import { ThemeSelect } from '@/components/theme-select';
 import { readThemePreference, saveThemePreference, themePreferenceEvent, type ThemePreference } from '@/lib/theme-preference';
@@ -33,8 +34,8 @@ const toCents=(value:string):number|null=>{
 };
 const moneyInput=(cents:number)=>(Math.max(0,cents)/100).toFixed(2).replace('.',',');
 
-export function SaleTerminal({companyId,branchId,companyName,branchName,segment,commercial=false,operator,terminalLabel,manager,sessions,suspendedSales=[],recentSaleId,customers=[],sellers=[],initialCart=[],resumeId,initialDiscount=0,initialSurcharge=0,initialCustomer='',initialCustomerId='',initialSellerId='',assignedSellerId=null,local=false,demo=false}:{
-  companyId:string;branchId:string;companyName:string;branchName:string;segment:string;commercial?:boolean;operator:string;terminalLabel:string;manager:boolean;
+export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissing,companyName,branchName,segment,commercial=false,operator,terminalLabel,manager,sessions,suspendedSales=[],recentSaleId,customers=[],sellers=[],initialCart=[],resumeId,initialDiscount=0,initialSurcharge=0,initialCustomer='',initialCustomerId='',initialSellerId='',assignedSellerId=null,local=false,demo=false}:{
+  companyId:string;branchId:string;operatorId:string;enabled:boolean;resumeMissing:boolean;companyName:string;branchName:string;segment:string;commercial?:boolean;operator:string;terminalLabel:string;manager:boolean;
   sessions:CashSession[];suspendedSales?:{id:string;total_cents:number;created_at:string}[];recentSaleId?:string;
   customers?:{id:string;name:string}[];sellers?:{id:string;code:string;name:string;active:boolean}[];initialCart?:CartItem[];resumeId?:string;initialDiscount?:number;initialSurcharge?:number;initialCustomer?:string;initialCustomerId?:string;initialSellerId?:string;assignedSellerId?:string|null;local?:boolean;demo?:boolean;
 }){
@@ -51,6 +52,9 @@ export function SaleTerminal({companyId,branchId,companyName,branchName,segment,
   const [discount,setDiscount]=useState(moneyInput(initialDiscount));
   const [surcharge,setSurcharge]=useState(moneyInput(initialSurcharge));
   const [customer,setCustomer]=useState(initialCustomer);
+  const [customerQuery,setCustomerQuery]=useState('');
+  const [matches,setMatches]=useState<{id:string;name:string}[]|null>(null);
+  const [customerSearchError,setCustomerSearchError]=useState(false);
   const [customerId,setCustomerId]=useState(initialCustomerId);
   const [sellerId,setSellerId]=useState(initialSellerId);
   const [dueAt,setDueAt]=useState('');
@@ -118,17 +122,45 @@ export function SaleTerminal({companyId,branchId,companyName,branchName,segment,
       .catch(()=>{if(!controller.signal.aborted){setCustomerSnapshot(null);setCustomerError('Resumo financeiro indisponível.');}});
     return()=>controller.abort();
   },[companyId,branchId,customerId,manager]);
+  useEffect(()=>{
+    const term=customerQuery.trim();
+    if(!term)return;
+    const controller=new AbortController();
+    const timer=setTimeout(async()=>{
+      try{
+        const params=new URLSearchParams({company:companyId,branch:branchId,q:term});
+        const response=await fetch(`/api/quotes/customers/search?${params}`,{cache:'no-store',signal:controller.signal});
+        if(!response.ok)throw new Error();
+        const result=await response.json() as {items:{id:string;name:string}[]};
+        if(!controller.signal.aborted)setMatches(result.items);
+      }catch{if(!controller.signal.aborted)setCustomerSearchError(true);}
+    },180);
+    return()=>{controller.abort();clearTimeout(timer);};
+  },[companyId,branchId,customerQuery]);
+  const filteredCustomers=customerQuery.trim()?matches??[]:customers;
+  const customerOptions=customerId&&!filteredCustomers.some(option=>option.id===customerId)
+    ?[{id:customerId,name:customer},...filteredCustomers]:filteredCustomers;
   useEffect(()=>{searchRef.current?.focus();},[]);
+  const resetCart=useCallback(()=>{
+    setCart([]);setDiscount('0,00');setSurcharge('0,00');setCustomer('');setCustomerId('');
+    setSellerId(assignedSellerId??'');setDueAt('');setPayments([{method:'cash',amount:''}]);
+    setTendered('');setQuery('');setCustomerExpanded(false);setPriceCheck(false);
+    setCustomerQuery('');setMatches(null);setCustomerSearchError(false);
+    setKey(crypto.randomUUID());searchRef.current?.focus();
+  },[assignedSellerId]);
+  const newSale=useCallback(()=>{
+    if(pending||cart.length&&!window.confirm('Descartar o carrinho e iniciar nova venda?'))return;
+    if(resumeId||resumeMissing)router.replace(`${base}/pos${commercial?'?commercial=1':''}`);
+    else resetCart();
+  },[pending,cart.length,resumeId,resumeMissing,router,base,commercial,resetCart]);
   useEffect(()=>{
     const onShortcut=(event:KeyboardEvent)=>{
       if(event.ctrlKey||event.metaKey||event.shiftKey)return;
-      if(event.altKey&&event.key.toLowerCase()==='n'){event.preventDefault();if(cart.length&&!window.confirm('Descartar o carrinho e iniciar nova venda?'))return;
-        if(resumeId){router.push(`${base}/pos`);return;}setCart([]);setDiscount('0,00');setSurcharge('0,00');setCustomer('');setCustomerId('');setSellerId(assignedSellerId??'');setDueAt('');setPayments([{method:'cash',amount:''}]);setTendered('');setKey(crypto.randomUUID());searchRef.current?.focus();return;}
+      if(event.altKey&&event.key.toLowerCase()==='n'){event.preventDefault();newSale();return;}
       if(event.altKey)return;
       const action:Record<ShortcutAction,()=>void>={
         search:()=>searchRef.current?.focus(),customer:()=>{setCustomerExpanded(true);requestAnimationFrame(()=>registeredCustomerRef.current?.focus());},
-        quantity:()=>quantityRef.current?.focus(),new:()=>{if(cart.length&&!window.confirm('Descartar o carrinho e iniciar nova venda?'))return;
-          if(resumeId){router.push(`${base}/pos`);return;}setCart([]);setDiscount('0,00');setSurcharge('0,00');setCustomer('');setCustomerId('');setSellerId(assignedSellerId??'');setDueAt('');setPayments([{method:'cash',amount:''}]);setTendered('');setKey(crypto.randomUUID());searchRef.current?.focus();},
+        quantity:()=>quantityRef.current?.focus(),new:newSale,
         discount:()=>discountRef.current?.focus(),
         suspend:()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);},
         recover:()=>resumeRef.current?.setAttribute('open',''),
@@ -140,17 +172,18 @@ export function SaleTerminal({companyId,branchId,companyName,branchName,segment,
     };
     window.addEventListener('keydown',onShortcut);
     return()=>window.removeEventListener('keydown',onShortcut);
-  },[cart.length,resumeId,router,base,shortcuts,assignedSellerId]);
+  },[newSale,shortcuts]);
   useEffect(()=>{
     if(!state.saleId)return;
-    if(state.message==='Venda suspensa.'){router.push(`${base}/pos`);return;}
+    if(resumeMissing&&state.message==='Venda registrada.'){
+      router.replace(`${base}/pos/sales/${state.saleId}`);
+      return;
+    }
     queueMicrotask(()=>{
-      setRecentReceiptId(state.saleId!);setCart([]);setDiscount('0,00');setSurcharge('0,00');
-      setCustomer('');setCustomerId('');setSellerId(assignedSellerId??'');setDueAt('');setPayments([{method:'cash',amount:''}]);
-      setTendered('');setQuery('');setKey(crypto.randomUUID());searchRef.current?.focus();
+      setRecentReceiptId(state.message==='Venda suspensa.'?null:state.saleId!);
+      resetCart();
     });
-    router.refresh();
-  },[state.saleId,state.message,router,base,assignedSellerId]);
+  },[state.saleId,state.message,resetCart,resumeMissing,router,base]);
   useEffect(()=>{
     const controller=new AbortController();
     const timer=setTimeout(async()=>{
@@ -167,12 +200,12 @@ export function SaleTerminal({companyId,branchId,companyName,branchName,segment,
   const add=(product:Product)=>{
     setCart(current=>{
       const exists=current.find(item=>item.id===product.id);
-      return exists?current.map(item=>item.id===product.id?{...item,quantity:item.quantity+1}:item)
+      return exists?current.map(item=>item.id===product.id?{...item,quantity:Number((item.quantity+1).toFixed(4))}:item)
         :[...current,{...product,quantity:1,discount:'0,00'}];
     });
     setQuery('');setPriceCheck(false);searchRef.current?.focus();
   };
-  const lineBases=useMemo(()=>cart.map(item=>Math.round(item.quantity*Number(item.sale_price_cents))),[cart]);
+  const lineBases=useMemo(()=>cart.map(item=>lineAmountCents(item.quantity,item.sale_price_cents)??0),[cart]);
   const lineTotals=useMemo(()=>cart.map((item,index)=>
     Math.max(0,lineBases[index]-(toCents(item.discount)??0))),[cart,lineBases]);
   const rawSubtotal=lineBases.reduce((sum,value)=>sum+value,0);
@@ -186,7 +219,13 @@ export function SaleTerminal({companyId,branchId,companyName,branchName,segment,
   }));
   const paymentTotal=paymentsPayload.reduce((sum,p)=>sum+Math.max(0,p.amount_cents),0);
   const cashPart=paymentsPayload.filter(payment=>payment.method==='cash').reduce((sum,p)=>sum+Math.max(0,p.amount_cents),0);
-  const received=toCents(tendered)??cashPart;
+  const received=tendered.trim()===''?cashPart:(toCents(tendered)??-1);
+  const validCart=cart.length>0&&cart.length<=100&&cart.every((item,index)=>{
+    const rebate=toCents(item.discount);
+    return item.quantity>0&&item.quantity<=999999&&lineAmountCents(item.quantity,item.sale_price_cents)!==null
+      &&rebate!==null&&rebate<=lineBases[index];
+  })&&toCents(discount)!==null&&toCents(surcharge)!==null&&Number(toCents(discount))<=subtotal
+    &&Number.isSafeInteger(rawSubtotal)&&Number.isSafeInteger(total)&&total>0;
   const change=Math.max(0,received-cashPart);
   const openSessions=sessions.filter(session=>session.status==='open');
   const activeSessionId=openSessions.some(session=>session.id===sessionId)?sessionId:(openSessions[0]?.id??'');
@@ -202,7 +241,7 @@ export function SaleTerminal({companyId,branchId,companyName,branchName,segment,
     return rank(a.name)-rank(b.name);
   });
   const categories=['Todos',...new Set(results.map(product=>product.category).filter((value):value is string=>!!value))];
-  const completeAllowed=!!activeSessionId&&!!cart.length&&!pending&&!!key&&total>0&&paymentsPayload.every(payment=>payment.amount_cents>0)&&paymentTotal===total&&received>=cashPart&&(!payments.some(payment=>payment.method==='on_account')||!!customerId&&!!dueAt);
+  const completeAllowed=(!resumeMissing||!!state.saleId)&&!!activeSessionId&&validCart&&!pending&&!!key&&paymentsPayload.every(payment=>payment.amount_cents>0)&&paymentTotal===total&&received>=cashPart&&(!payments.some(payment=>payment.method==='on_account')||!!customerId&&!!dueAt);
   const toggleFavorite=(id:string)=>setFavorites(current=>{const next=current.includes(id)?current.filter(value=>value!==id):[...current,id];localStorage.setItem(`tr-pos-favorites:${companyId}:${branchId}`,JSON.stringify(next));return next;});
   const photoFor=(product:Product)=>product.has_photo?productPhotoUrl(companyId,branchId,product.id):demo?demoProductPhoto(product.name):null;
   const setMode=(mode:'express'|'classic'|'touch')=>{setDisplay(mode);localStorage.setItem(`tr-pos-display:${companyId}`,mode);searchRef.current?.focus();};
@@ -218,10 +257,11 @@ export function SaleTerminal({companyId,branchId,companyName,branchName,segment,
     if(shortcutActions.some(name=>name!==action&&shortcuts[name]===key)){setShortcutError(`${key} já está atribuído a outra ação.`);return;}
     const next={...shortcuts,[action]:key};setShortcuts(next);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(next));setShortcutError('');
   };
-  const newSale=()=>{if(cart.length&&!window.confirm('Descartar o carrinho e iniciar nova venda?'))return;if(resumeId){router.push(`${base}/pos`);return;}
-    setCart([]);setDiscount('0,00');setSurcharge('0,00');setCustomer('');setCustomerId('');setSellerId(assignedSellerId??'');setDueAt('');setPayments([{method:'cash',amount:''}]);setTendered('');setKey(crypto.randomUUID());searchRef.current?.focus();};
+  const contingencyEligible=completeAllowed&&!resumeId&&!resumeMissing&&!dueAt&&payments.length===1
+    &&payments[0].method==='cash'&&lineDiscounts===0&&toCents(discount)===0;
   const referenceMode=appearance==='dark'&&display==='classic';
-  const footerActions=<footer className="pos-footer"><button type="button" className="pos-footer-complete" onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}} disabled={!completeAllowed}><Check size={24}/>Finalizar venda <kbd>{shortcuts.complete}</kbd></button><button type="button" onClick={newSale}><Plus size={21}/>Nova venda <kbd>{shortcuts.new}</kbd></button><button type="button" onClick={()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);}} disabled={!activeSessionId||!cart.length||pending||!key}><Pause size={21}/>Suspender <kbd>{shortcuts.suspend}</kbd></button><details ref={resumeRef}><summary><RotateCcw size={21}/>Recuperar <kbd>{shortcuts.recover}</kbd></summary><div>{suspendedSales.length?suspendedSales.map(sale=><Link href={`${base}/pos?resume=${sale.id}`} key={sale.id}>{new Date(sale.created_at).toLocaleString('pt-BR')} · {formatMoney(sale.total_cents)}</Link>):<p>Nenhuma venda suspensa disponível.</p>}</div></details><button type="button" onClick={()=>{setPriceCheck(true);searchRef.current?.focus();}}><Search size={21}/>Consultar preço <kbd>{shortcuts.price}</kbd></button>{recentSaleId?<Link className="pos-footer-receipt" href={`${base}/pos/sales/${recentSaleId}`}><ReceiptText size={21}/>Imprimir comprovante</Link>:<button type="button" disabled title="Disponível após concluir a venda"><ReceiptText size={21}/>Imprimir comprovante</button>}<details className="pos-shortcuts"><summary>Atalhos</summary><div>{shortcutActions.map(name=><label key={name}>{shortcutNames[name]}<select value={shortcuts[name]} onChange={event=>updateShortcut(name,event.target.value)}>{allowedShortcuts.map(key=><option key={key} value={key}>{key}</option>)}</select></label>)}<button type="button" onClick={()=>{setShortcuts(defaultShortcuts);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(defaultShortcuts));setShortcutError('');}}>Restaurar padrão</button>{shortcutError&&<p role="alert">{shortcutError}</p>}</div></details></footer>;
+  const footerActions=<footer className="pos-footer"><button type="button" className="pos-footer-complete" onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}} disabled={!completeAllowed}><Check size={24}/>Finalizar venda <kbd>{shortcuts.complete}</kbd></button><button type="button" onClick={newSale}><Plus size={21}/>Nova venda <kbd>{shortcuts.new}</kbd></button><button type="button" onClick={()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);}} disabled={!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={21}/>Suspender <kbd>{shortcuts.suspend}</kbd></button><details ref={resumeRef}><summary><RotateCcw size={21}/>Recuperar <kbd>{shortcuts.recover}</kbd></summary><div>{suspendedSales.length?suspendedSales.map(sale=><Link href={`${base}/pos?resume=${sale.id}${display==='classic'?'&commercial=1':''}`} key={sale.id}
+          onClick={event=>{if(cart.length&&!window.confirm('Descartar o carrinho atual e recuperar a venda?'))event.preventDefault();}}>{new Date(sale.created_at).toLocaleString('pt-BR')} · {formatMoney(sale.total_cents)}</Link>):<p>Nenhuma venda suspensa disponível.</p>}</div></details><button type="button" onClick={()=>{setPriceCheck(true);searchRef.current?.focus();}}><Search size={21}/>Consultar preço <kbd>{shortcuts.price}</kbd></button>{recentSaleId?<Link className="pos-footer-receipt" href={`${base}/pos/sales/${recentSaleId}`}><ReceiptText size={21}/>Imprimir comprovante</Link>:<button type="button" disabled title="Disponível após concluir a venda"><ReceiptText size={21}/>Imprimir comprovante</button>}<details className="pos-shortcuts"><summary>Atalhos</summary><div>{shortcutActions.map(name=><label key={name}>{shortcutNames[name]}<select value={shortcuts[name]} onChange={event=>updateShortcut(name,event.target.value)}>{allowedShortcuts.map(key=><option key={key} value={key}>{key}</option>)}</select></label>)}<button type="button" onClick={()=>{setShortcuts(defaultShortcuts);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(defaultShortcuts));setShortcutError('');}}>Restaurar padrão</button>{shortcutError&&<p role="alert">{shortcutError}</p>}</div></details></footer>;
   return <section ref={posRef} className={`pos-experience ${appearance==='dark'?'pos-dark':''} ${appearance==='legacy'?'pos-legacy':''} ${display==='touch'?'pos-touch':display==='express'?'pos-express':'pos-classic-quick'} ${customerExpanded?'pos-customer-open':''} ${referenceMode?'pos-ref':''}`}>
     {display==='express'&&<header className="pos-express-topbar">
       <Link href={base} className="pos-express-brand" aria-label="TR Control · abrir painel"><Image src={appearance==='dark'?'/brand/tr-control-dark.svg':'/brand/tr-control-light.svg'} alt="TR Control" width={330} height={92} loading="eager"/></Link>
@@ -248,12 +288,20 @@ export function SaleTerminal({companyId,branchId,companyName,branchName,segment,
     {referenceMode&&<><div className="pos-reference-hero"><div className="pos-reference-title"><span><ShoppingBag size={27}/></span><div><strong>Vendedor Interno – Venda</strong><small>Venda, orçamento e entrega em um só lugar</small></div></div><div className="pos-reference-shortcuts"><button type="button" onClick={()=>searchRef.current?.focus()}><b>{shortcuts.search}</b> Produto</button><button type="button" onClick={()=>registeredCustomerRef.current?.focus()}><b>{shortcuts.customer}</b> Cliente</button><button type="button" onClick={()=>discountRef.current?.focus()}><b>{shortcuts.discount}</b> Desconto</button><button type="button" onClick={newSale}><b>{shortcuts.new}</b> Nova venda</button><Link href={`${base}/quotes`}><b>↗</b> Orçamento</Link><button type="button" disabled={!completeAllowed} onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}}><b>{shortcuts.complete}</b> Finalizar</button></div></div><nav className="pos-reference-steps" aria-label="Seções da venda"><a href="#pos-identification"><UserRound size={20}/>Identificação</a><a className="active" href="#pos-products"><ShoppingBag size={20}/>Produtos</a><a href="#pos-finance"><CreditCard size={20}/>Financeiro</a><a href="#pos-finalize"><Check size={20}/>Finalização</a></nav></>}
     <div className="pos-toolbar"><div className="pos-view-toggle"><button type="button" className={display==='express'?'active':''} onClick={()=>setMode('express')}><ShoppingBag size={17}/> Express</button><button type="button" className={display==='classic'?'active':''} onClick={()=>setMode('classic')}><List size={17}/> Comercial</button><button type="button" className={display==='touch'?'active':''} onClick={()=>setMode('touch')}><LayoutGrid size={17}/> Touch</button></div><div>{display==='express'&&<button type="button" className="pos-express-customer-toggle" aria-expanded={customerExpanded} onClick={()=>setCustomerExpanded(value=>!value)}><UserRound size={16}/>{customerId?'Cliente selecionado':'Identificar cliente'}</button>}<span><ShieldCheck size={15}/> Comprovante não fiscal</span><Link href={`${base}/pos/mobile`}><ShoppingBag size={16}/> PDV Móvel</Link><Link href={base}><ArrowLeft size={16}/> Dashboard</Link></div></div>
     {companyName.toUpperCase().startsWith('DEMONSTRAÇÃO')&&<div className="pos-demo-banner">AMBIENTE DE DEMONSTRAÇÃO · Use somente dados sintéticos</div>}
+    {resumeMissing&&!state.saleId&&<p role="alert" className="pos-payment-alert">Esta venda não está disponível para retomada. <button type="button" className="underline" onClick={newSale}>Iniciar nova venda</button></p>}
+    {state.message==='Venda suspensa.'&&cart.length===0&&<div role="status" className="pos-sale-success">Venda suspensa. Use Recuperar para continuar.</div>}
     {recentReceiptId&&<div className="pos-sale-success" role="status"><Check size={19}/><strong>Venda registrada. Pronto para a próxima.</strong><Link href={`${base}/pos/sales/${recentReceiptId}`}>Abrir comprovante não fiscal</Link><button type="button" onClick={()=>setRecentReceiptId(null)} aria-label="Dispensar aviso">×</button></div>}
-    <div className="pos-customer" id="pos-identification"><div className="pos-customer-choice"><span><UserRound size={24}/></span><label><small>CLIENTE · {shortcuts.customer}</small><select ref={registeredCustomerRef} value={customerId} onChange={event=>{setCustomerId(event.target.value);const chosen=customers.find(item=>item.id===event.target.value);setCustomer(chosen?.name??'');}}><option value="">Consumidor não identificado</option>{customers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>{referenceMode&&<><label className="pos-reference-seller"><UserRound size={22}/><span><small>Vendedor</small><select disabled={Boolean(assignedSellerId&&!manager)} value={sellerId} onChange={event=>setSellerId(event.target.value)} aria-label="Vendedor da venda"><option value="">Sem vendedor atribuído</option>{sellers.filter(seller=>seller.active||seller.id===sellerId).map(seller=><option key={seller.id} value={seller.id}>{seller.code} · {seller.name}{seller.active?'':' (inativo)'}</option>)}</select></span></label><div className="pos-reference-price"><ReceiptText size={22}/><span><small>Tabela de preço</small><strong>{customerSnapshot?.price_table??'Padrão'}</strong></span></div></>}<div className="pos-customer-metrics">{customerId?<><span><small>Crédito disponível</small><strong>{customerSnapshot?formatMoney(customerSnapshot.credit_available_cents):'—'}</strong></span><span className={customerSnapshot?.overdue_cents?'danger':''}><small>Em atraso</small><strong>{customerSnapshot?formatMoney(customerSnapshot.overdue_cents):'—'}</strong></span><span><small>Saldo devedor</small><strong>{customerSnapshot?formatMoney(customerSnapshot.debt_cents):'—'}</strong></span><span><small>Última compra</small><strong>{customerSnapshot?.last_purchase?new Date(customerSnapshot.last_purchase).toLocaleDateString('pt-BR'):'—'}</strong></span><span><small>Tabela de preços</small><strong>{customerSnapshot?.price_table??'Padrão'}</strong></span><Link href={`${base}/customers/${customerId}`}>Histórico →</Link></>:<p>Selecione um cliente para consultar crédito e histórico conforme as permissões.</p>}{customerError&&<em>{customerError}</em>}</div></div>
+    <div className="pos-customer" id="pos-identification"><div className="pos-customer-choice"><span><UserRound size={24}/></span><input type="search" aria-label="Pesquisar cliente por nome" placeholder="Buscar cliente" maxLength={120}
+      value={customerQuery} onChange={event=>{setCustomerQuery(event.target.value);setMatches(null);setCustomerSearchError(false);}}
+      className="w-1/3 min-w-0 rounded-md border border-current/25 bg-transparent px-2 py-2 text-xs"/>
+      <label><small>CLIENTE · {shortcuts.customer}</small><select ref={registeredCustomerRef} value={customerId} onChange={event=>{setCustomerId(event.target.value);const chosen=customerOptions.find(item=>item.id===event.target.value);setCustomer(chosen?.name??'');}}><option value="">Consumidor não identificado</option>{customerSearchError&&<option disabled>Busca indisponível</option>}
+        {customerQuery.trim()&&matches?.length===0&&<option disabled>Nenhum resultado</option>}
+        {customerOptions.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>{referenceMode&&<><label className="pos-reference-seller"><UserRound size={22}/><span><small>Vendedor</small><select disabled={Boolean(assignedSellerId&&!manager)} value={sellerId} onChange={event=>setSellerId(event.target.value)} aria-label="Vendedor da venda"><option value="">Sem vendedor atribuído</option>{sellers.filter(seller=>seller.active||seller.id===sellerId).map(seller=><option key={seller.id} value={seller.id}>{seller.code} · {seller.name}{seller.active?'':' (inativo)'}</option>)}</select></span></label><div className="pos-reference-price"><ReceiptText size={22}/><span><small>Tabela de preço</small><strong>{customerSnapshot?.price_table??'Padrão'}</strong></span></div></>}<div className="pos-customer-metrics">{customerId?<><span><small>Crédito disponível</small><strong>{customerSnapshot?formatMoney(customerSnapshot.credit_available_cents):'—'}</strong></span><span className={customerSnapshot?.overdue_cents?'danger':''}><small>Em atraso</small><strong>{customerSnapshot?formatMoney(customerSnapshot.overdue_cents):'—'}</strong></span><span><small>Saldo devedor</small><strong>{customerSnapshot?formatMoney(customerSnapshot.debt_cents):'—'}</strong></span><span><small>Última compra</small><strong>{customerSnapshot?.last_purchase?new Date(customerSnapshot.last_purchase).toLocaleDateString('pt-BR'):'—'}</strong></span><span><small>Tabela de preços</small><strong>{customerSnapshot?.price_table??'Padrão'}</strong></span><Link href={`${base}/customers/${customerId}`}>Histórico →</Link></>:<p>Selecione um cliente para consultar crédito e histórico conforme as permissões.</p>}{customerError&&<em>{customerError}</em>}</div></div>
     <label className="pos-seller"><UserRound size={18}/><span>Vendedor</span><select disabled={Boolean(assignedSellerId&&!manager)} value={sellerId} onChange={event=>setSellerId(event.target.value)} aria-label="Vendedor da venda"><option value="">Sem vendedor atribuído</option>{sellers.filter(seller=>seller.active||seller.id===sellerId).map(seller=><option key={seller.id} value={seller.id}>{seller.code} · {seller.name}{seller.active?'':' (inativo)'}</option>)}</select></label>
     <div className="pos-main-grid">
       <div className="pos-left-stack"><div className="pos-work-area" id="pos-products">
-        {display==='express'&&<div className="pos-express-title"><ShoppingBag size={30}/><h1>Venda Rápida</h1></div>}
+        {display==='express'&&<div className="pos-express-title"><ShoppingBag size={30}/><h1>Venda Rápida</h1>
+          <button type="button" className="ml-auto rounded-lg border px-3 py-2 text-sm font-semibold" onClick={()=>setMode('classic')}>PDV Comercial</button></div>}
         {(display!=='express'||openSessions.length!==1)&&<label className="pos-session-select">Caixa aberto<select value={activeSessionId} onChange={event=>setSessionId(event.target.value)}><option value="">Selecione um caixa</option>{openSessions.map(session=><option key={session.id} value={session.id}>{session.register_name}</option>)}</select></label>}
         <label className="pos-search"><Barcode size={22}/><input ref={searchRef} value={query} onChange={event=>{setQuery(event.target.value);setFavoriteOnly(false);}} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();setActiveResult(value=>Math.min(value+1,visibleResults.length-1));}if(event.key==='ArrowUp'){event.preventDefault();setActiveResult(value=>Math.max(value-1,0));}if(event.key==='Enter'){event.preventDefault();const exact=visibleResults.find(item=>item.barcode===query.trim()||item.sku===query.trim()||item.internal_code===query.trim());const chosen=exact??visibleResults[activeResult];if(chosen&&!priceCheck)add(chosen);}}} aria-label="Pesquisar produto, código ou código de barras" placeholder={display==='express'?'Digite o produto, código ou leia o código de barras...':'Nome, prefixo, código, barras, marca ou categoria'}/><kbd>{shortcuts.search}</kbd><Search size={19}/></label>
         {searchError&&<p role="alert" className="mt-2 text-xs text-[#b42318]">{searchError}</p>}
@@ -296,8 +344,18 @@ export function SaleTerminal({companyId,branchId,companyName,branchName,segment,
           {payments.some(p=>p.method==='on_account')&&!customerId&&<p className="pos-payment-alert">Venda a prazo exige cliente cadastrado.</p>}
           {tendered&&received<cashPart&&<p className="pos-payment-alert">Dinheiro recebido menor que o valor da venda em dinheiro.</p>}
         </div>
+        {cart.length>0&&!validCart&&<p role="alert" className="pos-payment-alert">Confira as quantidades e os descontos. O total deve ser positivo.</p>}
         {state.error&&<p role="alert" className="pos-payment-alert">{state.error}</p>}
-        <div className="pos-checkout-actions" id="pos-finalize"><button ref={suspendRef} name="mode" value="suspend" disabled={!activeSessionId||!cart.length||pending||!key}><Pause size={17}/> Suspender <kbd>{shortcuts.suspend}</kbd></button><button ref={completeRef} name="mode" value="complete" disabled={!completeAllowed}><Check size={19}/>{pending?'Registrando...':'Finalizar venda'} <kbd>{shortcuts.complete}</kbd></button></div>
+        <div className="pos-checkout-actions" id="pos-finalize"><button ref={suspendRef} name="mode" value="suspend" disabled={!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={17}/> Suspender <kbd>{shortcuts.suspend}</kbd></button><button ref={completeRef} name="mode" value="complete" disabled={!completeAllowed}><Check size={19}/>{pending?'Registrando...':'Finalizar venda'} <kbd>{shortcuts.complete}</kbd></button></div>
+        {enabled&&<div style={{gridColumn:'1/-1',order:5}}>
+          <OfflineCashSale enabled={enabled} companyId={companyId} branchId={branchId} operatorId={operatorId}
+            sessionId={activeSessionId} requestKey={key} eligible={contingencyEligible}
+            items={cart.map(item=>({product_id:item.id,name:item.name,quantity:item.quantity,
+              unit_price_cents:Number(item.sale_price_cents),discount_cents:toCents(item.discount)??0}))}
+            totalCents={total} discountCents={toCents(discount)??0} surchargeCents={toCents(surcharge)??0}
+            sellerId={sellerId||null} customerId={customerId||null} customerName={customer}
+            onSaved={resetCart}/>
+        </div>}
         <p className="pos-payment-note">Pix e cartão dependem de confirmação válida. O troco é informativo; o registro financeiro utiliza o valor líquido pago.</p>
       </form></div>
     </div>

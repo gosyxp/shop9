@@ -1,3 +1,4 @@
+import { demoEnabled } from '@/lib/demo-enabled';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 
@@ -23,8 +24,7 @@ export async function createClient(): Promise<Awaited<ReturnType<typeof createRe
     const { createLocalClient } = await import('@/lib/local-client');
     return createLocalClient() as unknown as Awaited<ReturnType<typeof createRealClient>>;
   }
-  if ((process.env.NODE_ENV === 'development' && process.env.TR_CONTROL_DEMO === '1') ||
-      (process.env.TR_CONTROL_DEMO_PORTABLE === '1' && process.env.HOSTNAME === '127.0.0.1')) {
+  if (demoEnabled()) {
     const { headers } = await import('next/headers');
     const host = (await headers()).get('host')?.split(':')[0];
     if (!['127.0.0.1','localhost'].includes(host ?? '')) throw new Error('Demonstração disponível somente no computador local.');

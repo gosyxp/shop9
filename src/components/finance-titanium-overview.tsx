@@ -14,7 +14,7 @@ export function FinanceTitaniumOverview({data,base}:{data:FinanceTitaniumData;ba
     {label:'Pagamentos efetivos',value:money(data.payments_cents),note:'Saídas registradas em contas financeiras',href:'#pesquisa-despesas'},
     {label:'Saldo disponível agora',value:money(data.current_balance_cents),note:'Soma dos movimentos das contas da filial',href:'#contas'},
     {label:'Margem bruta estimada',value:money(data.gross_margin_cents),note:'Vendas líquidas menos custo conhecido dos produtos',href:`${base}/reports?from=${data.from}&to=${data.to}`},
-    {label:'Resultado gerencial estimado',value:money(data.managerial_result_cents),note:'Margem bruta menos despesas operacionais lançadas',href:'#consulta-despesas'},
+    {label:'Resultado gerencial estimado',value:money(data.managerial_result_cents),note:'Margem bruta menos despesas manuais e recorrentes',href:'#consulta-despesas'},
   ];
   return <section id="visao-financeira" className="tr-card rounded-2xl border border-[#d4e4f5] bg-white p-5" aria-label="Visão financeira Titanium">
     <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.14em] text-[#0065D1]">VISÃO GERENCIAL</p><h2 className="mt-1 text-xl font-semibold">Vendas, caixa e compromissos</h2><p className="mt-1 text-xs text-[#71809a]">Dados da filial. Valores de vendas e recebimentos representam fatos diferentes.</p></div>
@@ -23,10 +23,10 @@ export function FinanceTitaniumOverview({data,base}:{data:FinanceTitaniumData;ba
     <div className="mt-4 grid gap-3 text-sm md:grid-cols-2 xl:grid-cols-4">
       <div><span className="block text-[#61728a]">Saldo no início do período</span><strong>{money(data.opening_balance_cents)}</strong></div>
       <div><span className="block text-[#61728a]">Saldo no fim do período</span><strong>{money(data.closing_balance_cents)}</strong></div>
-      <div><span className="block text-[#61728a]">Despesas operacionais lançadas</span><strong>{money(data.operating_expenses_cents)}</strong></div>
+      <div><span className="block text-[#61728a]">Despesas operacionais do período</span><strong>{money(data.operating_expenses_cents)}</strong></div>
       <div><span className="block text-[#61728a]">Saldo projetado em 30 dias</span><strong>{money(data.projected_balance_30d_cents)}</strong></div>
     </div>
     <div className="mt-4 grid gap-3 rounded-xl border border-[#dce5ef] p-4 text-sm sm:grid-cols-2"><div><b>Contas a vencer em 30 dias</b><p>Receber: {money(data.due_receivables_30d_cents)} · Pagar: {money(data.due_payables_30d_cents)}</p></div><div><b>Contas vencidas</b><p>Receber: {money(data.overdue_receivables_cents)} · Pagar: {money(data.overdue_payables_cents)}</p></div></div>
-    <p className="mt-4 text-xs text-[#61728a]">Projeção = saldo atual + recebíveis abertos com vencimento em 30 dias − pagamentos abertos no mesmo prazo; não é garantia de recebimento. Resultado gerencial usa despesas operacionais lançadas no período e só é exibido quando o custo das vendas é conhecido.</p>
+    <p className="mt-4 text-xs text-[#61728a]">A projeção soma ao saldo atual os recebíveis e desconta os pagamentos com vencimento nos próximos 30 dias. O resultado gerencial considera despesas manuais pela data da despesa e recorrências pelo vencimento. Só aparece quando o custo das vendas é conhecido.</p>
   </section>;
 }

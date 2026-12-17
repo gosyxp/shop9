@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory = $true)][string]$OutputDir,
   [string]$NodeArchive,
   [string]$PostgresArchive,
@@ -23,7 +23,7 @@ if ($VerifiedRuntimePackage) {
     throw 'Escolha arquivos oficiais OU pacote de runtime previamente verificado.'
   }
   $runtimeSource = (Resolve-Path -LiteralPath $VerifiedRuntimePackage).Path
-  & (Join-Path $PSScriptRoot 'verify-server-package.ps1') -PackageRoot $runtimeSource | Out-Null
+  & (Join-Path $PSScriptRoot 'verify-server-package.ps1') -PackageRoot $runtimeSource -RuntimeSource | Out-Null
   $sourceManifest = Get-Content -LiteralPath (Join-Path $runtimeSource 'package-manifest.json') -Raw | ConvertFrom-Json
   if ($sourceManifest.nodeArchiveSha256 -ne $expectedNode -or
       $sourceManifest.postgresArchiveSha256 -ne $expectedPg -or
@@ -53,15 +53,18 @@ if (-not (Test-Path -LiteralPath (Join-Path $standalone 'server.js')) -or
     -not (Test-Path -LiteralPath (Join-Path $build 'static'))) {
   throw 'Execute o build standalone de produção antes de empacotar.'
 }
-$links = Get-ChildItem -LiteralPath $standalone -Recurse -Attributes ReparsePoint -ErrorAction SilentlyContinue |
-  Where-Object { $_.LinkType }
-if ($links) { throw 'Standalone contém junction/symlink; pacote não é relocável. Refaça o build sem links.' }
+if (Get-ChildItem -LiteralPath $standalone -Force -Filter '.env*' -File) { throw 'O build inclui arquivos de ambiente. Gere um build em uma cópia limpa.' }
+if (-not (Test-Path -LiteralPath (Join-Path $standalone 'node_modules\pg\package.json'))) {
+  throw 'O build standalone precisa incluir o pacote pg para a administração e o backup.'
+}
+$schemaInfo = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File (Join-Path $PSScriptRoot 'Fiscal-Validate-Xml.ps1') -Action VerifyPackage
+if ($LASTEXITCODE -ne 0 -or ($schemaInfo | ConvertFrom-Json).valid -ne $true) { throw 'Falha na validação do pacote fiscal.' }
 
 $app = Join-Path $destination 'app'
 $runtime = Join-Path $destination 'runtime'
 $postgres = Join-Path $destination 'postgres'
 $service = Join-Path $destination 'service'
-New-Item -ItemType Directory -Path $app, $runtime, $postgres, $service -Force | Out-Null
+New-Item -ItemType Directory -Path $runtime, $postgres, $service -Force | Out-Null
 if ($VerifiedRuntimePackage) {
   foreach ($name in @('runtime','postgres','service')) {
     foreach ($child in Get-ChildItem -LiteralPath (Join-Path $runtimeSource $name) -Force) {
@@ -72,8 +75,11 @@ if ($VerifiedRuntimePackage) {
   Copy-Item -LiteralPath $winSwSource -Destination (Join-Path $service 'TRControlApp.exe')
   Copy-Item -LiteralPath $winSwLicenseSource -Destination (Join-Path $service 'WinSW-LICENSE.txt')
 }
-foreach ($child in Get-ChildItem -LiteralPath $standalone -Force) {
-  Copy-Item -LiteralPath $child.FullName -Destination (Join-Path $app $child.Name) -Recurse -Force
+& node.exe (Join-Path $PSScriptRoot 'copy-standalone.mjs') $standalone $app $BuildDir
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao materializar as dependências do standalone.' }
+# Next can inline zod into server chunks. The staff CLI also needs it as a regular package.
+if (-not (Test-Path -LiteralPath (Join-Path $app 'node_modules\zod\package.json'))) {
+  Copy-Item -LiteralPath (Join-Path $repo 'node_modules\zod') -Destination (Join-Path $app 'node_modules') -Recurse
 }
 Copy-Item -LiteralPath (Join-Path $repo 'public') -Destination (Join-Path $app 'public') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $build 'static') -Destination (Join-Path $app "$BuildDir\static") -Recurse -Force
@@ -81,8 +87,9 @@ Copy-Item -LiteralPath (Join-Path $repo 'local') -Destination (Join-Path $app 'l
 New-Item -ItemType Directory -Path (Join-Path $app 'supabase') -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $repo 'supabase\migrations') -Destination (Join-Path $app 'supabase\migrations') -Recurse -Force
 New-Item -ItemType Directory -Path (Join-Path $app 'scripts'), (Join-Path $app 'docs') -Force | Out-Null
-foreach ($name in @('init-local-db.mjs','local-admin.mjs','setup-native-homolog.ps1',
+foreach ($name in @('init-local-db.mjs','local-admin.mjs','local-staff.mjs','setup-native-homolog.ps1',
                    'backup-native.ps1','verify-native-backup.ps1','server-native.ps1',
+                   'backup-snapshot.mjs','backup-metrics.sql','remove-server-files.ps1',
                    'server-manager.ps1','verify-server-package.ps1',
                    'service-host.ps1','service-windows.ps1',
                    'homolog-service-windows.ps1',
@@ -90,23 +97,12 @@ foreach ($name in @('init-local-db.mjs','local-admin.mjs','setup-native-homolog.
                    'network-probe.mjs','offline-firewall-probe.ps1',
                    'lan-gateway.mjs','lan-device.mjs','lan-supervisor.mjs',
                    'Parse-NFe-Xml.ps1','Fiscal-Parse-Dfe-Response.ps1',
-                   'Fiscal-Test-Certificate.ps1','Fiscal-Validate-Xml.ps1')) {
+                   'Fiscal-Test-Certificate.ps1','Fiscal-Validate-Xml.ps1','Fiscal-Verify-NFe-Signature.ps1')) {
   Copy-Item -LiteralPath (Join-Path $repo "scripts\$name") -Destination (Join-Path $app "scripts\$name")
 }
-foreach ($name in @('GTR-SERVIDOR-WINDOWS.md','GTR-POSTGRESQL-PRODUCAO-LOCAL.md',
-                   'GTR-CONFIGURACAO-INICIAL.md','GTR-BACKUP-RESTAURACAO.md',
-                   'GTR-HOMOLOGACAO-OFFLINE-REAL.md','GTR-INDUSTRIALIZACAO-WINDOWS.md',
-                   'GTR-SERVER-MANAGER.md','GTR-SERVICOS-WINDOWS.md',
-                   'GTR-INSTALADOR-SERVER.md','GTR-INSTALADOR-TERMINAL.md',
-                   'GTR-MANUAL-DE-INSTALACAO.md','GTR-MANUAL-DO-OPERADOR.md',
-                   'GTR-MANUAL-DE-RECUPERACAO.md','GTR-RELATORIO-INDUSTRIALIZACAO.md',
-                   'GTR-ALPHA-0.1.0.md','GTR-HOMOLOGACAO-LAN.md',
-                   'GTR-RELATORIO-ALPHA-0.1.0.md',
-                   'GTR-ARQUITETURA-LAN.md','GTR-RELATORIO-ALPHA-R14.md',
-                   'GTR-CONTINGENCIA-PDV.md','GTR-IMPORTACAO-XML.md',
-                   'GTR-DESEMPENHO-COMERCIAL.md')) {
-  Copy-Item -LiteralPath (Join-Path $repo "docs\$name") -Destination (Join-Path $app "docs\$name")
-}
+Copy-Item -LiteralPath (Join-Path $repo 'docs\operacao-windows.md') -Destination (Join-Path $app 'docs')
+New-Item -ItemType Directory -Path (Join-Path $app 'assets') -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $repo 'assets\fiscal-schemas') -Destination (Join-Path $app 'assets') -Recurse -Force
 
 # Next standalone traces runtime files, but generally omits third-party license files.
 # Restore every license/notice available alongside a traced package in node_modules.
@@ -153,10 +149,11 @@ $packageNotices | ConvertTo-Json -Depth 5 |
   Set-Content -LiteralPath (Join-Path $destination 'third-party-components.json') -Encoding UTF8
 
 Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 function Copy-ZipEntry($zip, [string]$entryName, [string]$target) {
   $entry = $zip.GetEntry($entryName)
   if (-not $entry) { throw "Arquivo ausente no ZIP verificado: $entryName" }
-  New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force | Out-Null
+  [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
   [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $false)
 }
 
@@ -197,16 +194,23 @@ $manifest = [pscustomobject]@{
   postgresExeSha256 = (Get-FileHash -LiteralPath (Join-Path $postgres 'bin\postgres.exe') -Algorithm SHA256).Hash
 }
 $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $destination 'package-manifest.json') -Encoding UTF8
-$fileHashes = @(Get-ChildItem -LiteralPath $destination -File -Recurse | Where-Object {
-  $_.FullName -ne (Join-Path $destination 'package-files.sha256.json')
-} | ForEach-Object {
-  [pscustomobject]@{
-    path = $_.FullName.Substring($destination.Length + 1).Replace('\', '/')
-    bytes = $_.Length
-    sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+$digest = [Security.Cryptography.SHA256]::Create()
+try {
+  $fileHashes = foreach ($file in [IO.DirectoryInfo]::new($destination).EnumerateFiles('*', 'AllDirectories')) {
+    $stream = $file.OpenRead()
+    try { $hash = [BitConverter]::ToString($digest.ComputeHash($stream)).Replace('-', '') }
+    finally { $stream.Dispose() }
+    [pscustomobject]@{
+      path = $file.FullName.Substring($destination.Length + 1).Replace('\', '/')
+      bytes = $file.Length
+      sha256 = $hash
+    }
   }
-})
+} finally { $digest.Dispose() }
 $fileHashes | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $destination 'package-files.sha256.json') -Encoding UTF8
+& (Join-Path $PSScriptRoot 'verify-server-package.ps1') -PackageRoot $destination
+& (Join-Path $runtime 'node.exe') (Join-Path $app 'scripts\backup-snapshot.mjs') --check-runtime
+if ($LASTEXITCODE -ne 0) { throw 'O Node empacotado não carregou pg, zod ou o SQL de backup.' }
 Write-Output "Pacote portátil gerado: $destination"
 Write-Output "Build ID: $buildId"
 Write-Output "Arquivos verificados: $($fileHashes.Count)"

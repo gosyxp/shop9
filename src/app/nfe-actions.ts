@@ -11,6 +11,15 @@ export type NfeState={error?:string;id?:string;success?:boolean};
 export type NfeBatchState={error?:string;results?:{name:string;id?:string;error?:string}[]};
 const scope=z.object({company_id:z.uuid(),branch_id:z.uuid()});
 const manager=(role:string)=>['owner','admin','manager'].includes(role);
+function identityError(message:string){
+  if(message.includes('branch tax ID missing'))return 'Informe o CNPJ ou CPF da filial no cadastro fiscal antes de importar a nota.';
+  if(message.includes('recipient differs from branch'))return 'O destinatário do XML não corresponde à filial selecionada. Confira a filial e o cadastro fiscal.';
+  if(message.includes('recipient missing or invalid'))return 'O XML precisa de um CNPJ ou CPF válido para o destinatário.';
+  if(message.includes('supplier tax ID invalid'))return 'O CNPJ do fornecedor no XML é inválido.';
+  if(message.includes('supplier ambiguous or inactive'))return 'O CNPJ do fornecedor está duplicado ou inativo. Confira o cadastro de fornecedores.';
+  if(message.includes('XML identity mismatch'))return 'A chave, o emitente ou o destinatário diverge do XML original.';
+  if(message.includes('already imported'))return 'Esta chave já foi recebida ou está vinculada a outro XML ou filial.';
+}
 
 export async function stageNfeImport(_previous:NfeState,form:FormData):Promise<NfeState>{
   const parsed=scope.safeParse(Object.fromEntries(form));
@@ -24,7 +33,7 @@ export async function stageNfeImport(_previous:NfeState,form:FormData):Promise<N
     const {xml,sha256,document}=await parseNfeXml(Buffer.from(await file.arrayBuffer()));
     const {data,error}=await supabase.rpc('stage_nfe_import_v3',{p_company_id:v.company_id,p_branch_id:v.branch_id,
       p_document:document,p_xml:xml,p_sha256:sha256});
-    if(error)return {error:error.message.includes('already imported')?'Esta chave fiscal já foi importada.':'XML não foi preparado. Confira itens, valores e possível duplicidade.'};
+    if(error)return {error:identityError(error.message)??'XML não foi preparado. Confira itens, valores e possível duplicidade.'};
     revalidatePath(`/app/${v.company_id}/${v.branch_id}/nfe-imports`);
     return {id:String(data)};
   }catch(error){return {error:error instanceof Error?error.message:'Não foi possível ler o XML.'};}
@@ -49,7 +58,7 @@ export async function stageNfeBatch(_previous:NfeBatchState,form:FormData):Promi
       const {xml,sha256,document}=await parseNfeXml(Buffer.from(await file.arrayBuffer()));
       const {data,error}=await supabase.rpc('stage_nfe_import_v3',{p_company_id:v.company_id,p_branch_id:v.branch_id,
         p_document:document,p_xml:xml,p_sha256:sha256});
-      if(error||!data)results.push({name:file.name,error:error?.message.includes('already imported')?'Chave já importada.':'Não preparado; confira chave, escopo e duplicidade.'});
+      if(error||!data)results.push({name:file.name,error:identityError(error?.message??'')??'XML não preparado. Confira itens e valores.'});
       else results.push({name:file.name,id:String(data)});
     }catch(error){results.push({name:file.name,error:error instanceof Error?error.message:'XML inválido.'});}
   }
@@ -63,17 +72,18 @@ export async function confirmNfeImport(_previous:NfeState,form:FormData):Promise
   const v=parsed.data,{supabase,membership}=await getScope(parsed.data.company_id,parsed.data.branch_id);
   if(!manager(membership.role))return {error:'Confirmação exige perfil de gestão.'};
   const [invoiceResult,linesResult]=await Promise.all([
-    supabase.from('nfe_imports').select('access_key,invoice_total_cents,invoice_details,original_xml,xml_sha256').eq('company_id',v.company_id)
+    supabase.from('nfe_imports').select('access_key,recipient_tax_id,supplier_tax_id,invoice_total_cents,invoice_details,original_xml,xml_sha256').eq('company_id',v.company_id)
       .eq('branch_id',v.branch_id).eq('id',v.import_id).maybeSingle(),
     supabase.from('nfe_import_lines').select('id,quantity,unit_cost_cents,total_cents').eq('company_id',v.company_id)
       .eq('branch_id',v.branch_id).eq('import_id',v.import_id).order('number'),
   ]);
   const invoice=invoiceResult.data,lines=linesResult.data;
   if(invoiceResult.error||linesResult.error||!invoice||!lines?.length)return {error:'Itens ou XML da NF-e indisponíveis.'};
-  if(invoice.invoice_details===null)return {error:'Reenvie este XML para preparar a nota com o leitor atual.'};
+  if(invoice.invoice_details===null||!invoice.recipient_tax_id)return {error:'Reenvie o XML original para conferir o destinatário com o leitor atual.'};
   try{
     const parsed=await parseNfeXml(Buffer.from(invoice.original_xml,'utf8'));
     if(parsed.sha256!==invoice.xml_sha256||parsed.document.access_key!==invoice.access_key||
+      parsed.document.supplier_tax_id!==invoice.supplier_tax_id||parsed.document.recipient_tax_id!==invoice.recipient_tax_id||
       parsed.document.invoice_total_cents!==Number(invoice.invoice_total_cents))return {error:'XML armazenado diverge da nota preparada.'};
     const reason=nfeReceiptBlockReason(parsed.document,lines);
     if(reason)return {error:reason};
@@ -89,11 +99,11 @@ export async function confirmNfeImport(_previous:NfeState,form:FormData):Promise
     else return {error:'Escolha um produto cadastrado ou crie um novo para cada item.'};
   }
   const {error}=await supabase.rpc('confirm_nfe_import',{p_import_id:v.import_id,p_mappings:mappings,p_authorize_payable:true});
-  if(error)return {error:error.message.includes('sale price below cost')?'O preço de venda de produto novo deve cobrir o custo.':
+  if(error)return {error:identityError(error.message)??(error.message.includes('sale price below cost')?'O preço de venda de produto novo deve cobrir o custo.':
     error.message.includes('components require allocation')?'A nota contém ajustes ou duplicatas que exigem rateio antes do recebimento. Nenhum item foi recebido.':
     error.message.includes('unit conversion required')?'A unidade do XML difere da unidade do produto. Configure a conversão antes do recebimento.':
     error.message.includes('totals require allocation')?'O total da nota ou de um item exige rateio antes de gerar a conta a pagar. Nenhum item foi recebido.':
-    'Importação não concluída. Nenhum item foi recebido; revise os vínculos e valores.'};
+    'Importação não concluída. Nenhum item foi recebido. Revise os vínculos e valores.')};
   const base=`/app/${v.company_id}/${v.branch_id}`;
   revalidatePath(`${base}/nfe-imports`);revalidatePath(`${base}/stock`);revalidatePath(`${base}/finance`);revalidatePath(`${base}/products`);
   return {id:v.import_id,success:true};

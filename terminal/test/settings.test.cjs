@@ -2,13 +2,34 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeServer, normalizeStation, normalizePairKey, isPrivateAddress, classifyHealth, isAllowedRequest } = require('../settings.cjs');
+const { normalizeServer, normalizeStation, normalizePairKey, isPrivateAddress, classifyHealth, isAllowedRequest, isPdfPreview } = require('../settings.cjs');
 
 test('loopback HTTP and private HTTPS are accepted', () => {
   assert.equal(normalizeServer('http://127.0.0.1:3107'), 'http://127.0.0.1:3107');
   assert.equal(normalizeServer('192.168.1.20:3443'), 'https://192.168.1.20:3443');
   assert.equal(normalizeServer('caixa.local:3443'), 'https://caixa.local:3443');
   assert.equal(normalizeServer('SERVIDOR:3443'), 'https://servidor:3443');
+});
+
+test('PDF previews keep labels POST and commercial document GET on the configured server', () => {
+  const id = 'efccf0c1-541e-4908-bedd-16340e042130';
+  for (const origin of ['http://127.0.0.1:3107', 'https://servidor.local:3443']) {
+    const base = origin + '/app/' + id + '/' + id;
+    const labels = base + '/products/labels/pdf';
+    const postBody = { contentType: 'application/x-www-form-urlencoded' };
+    assert.ok(isPdfPreview({ url: labels, postBody }, origin));
+    assert.equal(isPdfPreview({ url: labels }, origin), false);
+    for (const kind of ['orders', 'quotes']) {
+      const url = base + '/' + kind + '/' + id + '/pdf';
+      assert.ok(isPdfPreview({ url }, origin));
+      assert.equal(isPdfPreview({ url, postBody }, origin), false);
+      for (const invalid of [url + '?download=1', url + '#page=1', url.replace(origin, 'https://outro.local'),
+        url.replace(id, 'invalid'), url.replace('/pdf', '/edit'), url.replace('://', '://user@'),
+        base + '/products/' + id + '/pdf', 'file:///doc.pdf', 'about:blank', 'https://wa.me/']) {
+        assert.equal(isPdfPreview({ url: invalid }, origin), false, invalid);
+      }
+    }
+  }
 });
 
 test('public, insecure remote and credential-bearing URLs are rejected', () => {

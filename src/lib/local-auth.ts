@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
+import { localStation } from '@/lib/local-station';
 import { localPool } from '@/lib/local-postgres';
 
 const cookieName = 'tr_control_local_session';
@@ -20,25 +21,10 @@ async function validPassword(password: string, encoded: string) {
   return wanted.length === actual.length && timingSafeEqual(actual, wanted);
 }
 
-async function terminalId(lanRequest = false) {
-  const fromGateway = (await headers()).get('x-tr-control-terminal-id');
-  if (process.env.TR_CONTROL_LOCAL_HTTPS === '1' && fromGateway &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(fromGateway)) {
-    return fromGateway;
-  }
-  if (lanRequest) return null;
-  return process.env.TR_CONTROL_TERMINAL_ID?.slice(0, 80) || null;
-}
-
 export async function localSignIn(emailInput: string, password: string): Promise<boolean> {
-  const requestHeaders = await headers();
-  const rawHost = requestHeaders.get('host') ?? '';
-  const host = rawHost.startsWith('[') ? rawHost.slice(1, rawHost.indexOf(']')) : rawHost.split(':')[0];
-  const loopback = ['localhost', '127.0.0.1', '::1'].includes(host ?? '');
-  const lanHttps = process.env.TR_CONTROL_LOCAL_HTTPS === '1' && requestHeaders.get('x-forwarded-proto') === 'https';
-  const currentTerminal = await terminalId(!loopback);
-  if (!loopback && (!lanHttps || !currentTerminal))
-    throw new Error('Acesso por terminal exige HTTPS configurado no servidor local.');
+  const station = localStation(await headers(), process.env);
+  if (!station) throw new Error('Acesso por terminal exige HTTPS e pareamento válidos.');
+  const currentTerminal = station.terminal;
   const email = emailInput.trim().toLowerCase();
   const connection = await localPool().connect();
   let token: string | null = null;
@@ -68,7 +54,7 @@ export async function localSignIn(emailInput: string, password: string): Promise
   finally { connection.release(); }
   if (!token) return false;
   (await cookies()).set(cookieName, token, {
-    httpOnly: true, sameSite: 'strict', secure: !loopback && lanHttps,
+    httpOnly: true, sameSite: 'strict', secure: station.secure,
     path: '/', maxAge: ttlSeconds,
   });
   return true;
@@ -77,26 +63,24 @@ export async function localSignIn(emailInput: string, password: string): Promise
 export async function localUser(): Promise<LocalUser | null> {
   const token = (await cookies()).get(cookieName)?.value;
   if (!token) return null;
-  const requestHeaders = await headers();
-  const lanRequest = process.env.TR_CONTROL_LOCAL_HTTPS === '1' && requestHeaders.get('x-forwarded-proto') === 'https';
-  const currentTerminal = lanRequest ? await terminalId(true) : null;
-  if (lanRequest && !currentTerminal) return null;
+  const station = localStation(await headers(), process.env);
+  if (!station) return null;
+  const currentTerminal = station.terminal;
   const result = await localPool().query(`select u.id,u.email from local_control.sessions s
     join local_control.users u on u.id=s.user_id
     where s.token_hash=$1 and s.revoked_at is null and s.expires_at>now() and u.active
-      and ($2::text is null or s.terminal_id=$2)`, [tokenHash(token), currentTerminal]);
+      and s.terminal_id is not distinct from $2::text`, [tokenHash(token), currentTerminal]);
   return result.rows[0] ?? null;
 }
 
 export async function localSignOut() {
   const store = await cookies();
   const token = store.get(cookieName)?.value;
-  const requestHeaders = await headers();
-  const lanRequest = process.env.TR_CONTROL_LOCAL_HTTPS === '1' && requestHeaders.get('x-forwarded-proto') === 'https';
-  const currentTerminal = await terminalId(lanRequest);
-  if (token && (!lanRequest || currentTerminal)) await localPool().query(`with ended as (
+  const station = localStation(await headers(), process.env);
+  const currentTerminal = station?.terminal ?? null;
+  if (token && station) await localPool().query(`with ended as (
       update local_control.sessions set revoked_at=now() where token_hash=$1 and revoked_at is null
-        and ($2::text is null or terminal_id=$2)
+        and terminal_id is not distinct from $2::text
       returning user_id
     ) insert into local_control.access_log(user_id,email,result,terminal_id)
       select u.id,u.email,'logout',$2 from ended join local_control.users u on u.id=ended.user_id`, [tokenHash(token), currentTerminal]);

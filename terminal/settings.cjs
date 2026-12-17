@@ -82,4 +82,19 @@ function isAllowedRequest(requestUrl, serverOrigin) {
   } catch { return false; }
 }
 
-module.exports = { isLoopback, isPrivateAddress, normalizeServer, normalizeStation, normalizePairKey, classifyHealth, isAllowedRequest };
+const documentId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function isPdfPreview({ url, postBody }, serverOrigin) {
+  try {
+    const target = new URL(url);
+    if (target.origin !== serverOrigin || !['https:', 'http:'].includes(target.protocol) ||
+        target.username || target.password || target.search || target.hash) return false;
+    const parts = target.pathname.split('/');
+    if (parts.length !== 7 || parts[1] !== 'app' || !documentId.test(parts[2]) ||
+        !documentId.test(parts[3]) || parts[6] !== 'pdf') return false;
+    if (postBody) return parts[4] === 'products' && parts[5] === 'labels';
+    return ['orders', 'quotes'].includes(parts[4]) && documentId.test(parts[5]);
+  } catch { return false; }
+}
+
+module.exports = { isLoopback, isPrivateAddress, normalizeServer, normalizeStation, normalizePairKey, classifyHealth, isAllowedRequest, isPdfPreview };

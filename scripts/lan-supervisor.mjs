@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { validateConfig, startGateway } from './lan-gateway.mjs';
@@ -9,9 +10,11 @@ if (![serverFile, configFile].every(value => typeof value === 'string' && isAbso
 }
 const config = validateConfig(JSON.parse(readFileSync(configFile, 'utf8')));
 if (config.testOnly) throw new Error('Configuração de teste não pode iniciar um serviço Windows.');
-const gateway = await startGateway(config);
+const gatewayToken = randomBytes(32).toString('base64url');
+const gateway = await startGateway({ ...config, gatewayToken });
 const server = spawn(process.execPath, [serverFile], {
-  cwd: process.cwd(), env: { ...process.env, TR_CONTROL_LOCAL_HTTPS: '1' },
+  cwd: process.cwd(), env: { ...process.env, TR_CONTROL_LOCAL_HTTPS: '1',
+    TR_CONTROL_GATEWAY_TOKEN: gatewayToken, TR_CONTROL_GATEWAY_HOST: new URL(config.origin).host },
   stdio: 'inherit', windowsHide: true
 });
 
