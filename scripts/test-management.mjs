@@ -53,8 +53,14 @@ try{
   const {count,entry}=await one("select count(*)::int count,max(id::text) entry from financial_entries where recurring_rule_id=$1 and kind='income'",[id]);
   assert.equal(count,1);
   const bill=(action,slip=null,amount=999,k=uuid())=>one("select demo_collection($1,$2,$3,$4,$5,$6,$7,$8) id",[co,br,action,entry,slip,amount,acc,k]);
+  const exercise=key=>one('select prepare_finance_exercise($1,$2,$3) id',[co,br,key]);
+  await assert.rejects(exercise(uuid()),/unavailable/);
   await assert.rejects(bill('issue'),/demonstration unavailable/);
   await db.exec('reset role');await prepareDemoProfile(db);await db.exec('set role authenticated');
+  const k=uuid(),sample=await exercise(k);
+  assert.equal((await exercise(k)).id,sample.id);
+  assert.equal(Number((await one('select amount_cents from financial_entries where id=$1',[sample.id])).amount_cents),10990);
+  assert.equal(Number((await one('select sum(t.delta_cents) total from financial_transactions t join financial_accounts a on t.account_id=a.id where a.training_bank')).total),-2350);
   const {id:first}=await bill('issue');
   await bill('cancel',first);
   await assert.rejects(bill('settle',first),/balance changed/);

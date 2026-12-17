@@ -65,7 +65,7 @@ export function CatalogManager({company,branch,base,item:p,variants,related}:Pro
         {p.scale_plu&&<div className="hub-row mt-3">
           <label>Peso em gramas<input type="number" min={1} max={99999} step={1} value={grams} onChange={e=>setGrams(e.target.value)}/></label>
           {code?<><div><b className="select-all">{code}</b><p>Varejo · {formatMoney(lineAmountCents(Number(grams)/1000,p.sale_price_cents))}</p></div>
-            <Link className="hub-link" href={base+'/catalog/scale?id='+p.id+'&grams='+grams}>Baixar etiqueta de 50 mm</Link></>:<p>Use de 1 a 99.999 g.</p>}
+            <a className="hub-link" href={base+'/catalog/scale?id='+p.id+'&grams='+grams}>Baixar etiqueta de 50 mm</a></>:<p>Use de 1 a 99.999 g.</p>}
         </div>}
       </div>}
     </section>

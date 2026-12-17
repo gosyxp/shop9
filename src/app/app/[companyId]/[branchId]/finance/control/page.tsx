@@ -31,7 +31,7 @@ export default async function Control({params,searchParams}:Input){
   if(q)entries.ilike('description','%'+q.replace(/[\\%_]/g,ch=>'\\'+ch)+'%');
   const [report,accounts,dimensions,records,tx,slips,attempts]=await Promise.all([
     supabase.rpc('management_month',{...scope,p_month:month+'-01'}),
-    supabase.from('financial_accounts').select('id,name').eq('company_id',companyId).eq('branch_id',branchId).eq('active',true).eq('kind','bank').order('name'),
+    supabase.from('financial_accounts').select('id,name,training_bank').eq('company_id',companyId).eq('branch_id',branchId).eq('active',true).eq('kind','bank').order('name'),
     supabase.from('finance_dimensions').select('id,kind,name,code').eq('company_id',companyId).eq('branch_id',branchId).order('code'),
     entries.order('created_at',{ascending:false}).order('id').range(from,from+49),
     tab==='banco'?supabase.rpc('pending_matches',{...scope,p_month:month+'-01'}):null,
@@ -40,7 +40,7 @@ export default async function Control({params,searchParams}:Input){
   ]);
   if([report,accounts,dimensions,records,tx,slips,attempts].some(r=>r?.error))throw Error('Os dados de controladoria estão indisponíveis.');
   const datedRows=<T extends {due_at:string|null}>(items:T[])=>items.map(row=>({...row,due_at:quoteDateInput(row.due_at)}));
-  const data:HubData={companyId,branchId,month,today,demo,tab,asOf:timestamp.valueOf(),accounts:accounts.data??[],dimensions:dimensions.data??[],entries:datedRows(records.data??[]),
+  const data:HubData={companyId,branchId,month,today,demo,tab,asOf:timestamp.valueOf(),accounts:[...(accounts.data??[])].sort((a,b)=>Number(!!b.training_bank)-Number(!!a.training_bank)),dimensions:dimensions.data??[],entries:datedRows(records.data??[]),
     report:report.data,transactions:tx?.data??[],slips:datedRows(slips?.data??[]),attempts:attempts?.data??[]};
   const base=`/app/${companyId}/${branchId}/finance`,dated=['dre','comissoes','banco'].includes(tab);
   const href=(tab:string,n=1,filter='')=>`${base}/control?${new URLSearchParams({month,tab,page:String(n),q:filter})}`;

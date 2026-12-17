@@ -1,3 +1,4 @@
+import {ShareQuoteButton} from '@/components/share-quote-button';
 import {createFiscalDraft} from '@/app/fiscal-actions';
 import { demoEnabled } from '@/lib/demo-enabled';
 import Link from 'next/link';
@@ -54,6 +55,11 @@ export default async function SaleDetails({params}:{
           className="rounded-md border border-[#a8c4eb] px-2 py-1 text-xs font-semibold text-[#005DB8]">Bobina {width} mm</Link>)}
       </>}<PrintButton/></div></div>
     {sale.status==='suspended'&&<section className="tr-card mb-5 rounded-xl border border-[#e3e9f1] bg-white p-4 print:hidden"><h2 className="font-semibold">Venda suspensa</h2><p className="mt-1 text-xs text-[#71809a]">Descontos especiais de operador exigem aprovação gerencial antes da conclusão.</p><div className="mt-3 flex flex-wrap items-center gap-3"><Link href={`/app/${companyId}/${branchId}/pos?resume=${sale.id}`} className="text-xs font-semibold text-[#005DB8]">Retomar venda</Link>{approvalResult.data?<span className="text-xs font-semibold text-[#047857]">Desconto aprovado em {new Date(approvalResult.data.approved_at).toLocaleString('pt-BR')}</span>:manager&&<form action={approveSaleDiscount}><input type="hidden" name="company_id" value={companyId}/><input type="hidden" name="branch_id" value={branchId}/><input type="hidden" name="sale_id" value={sale.id}/><button className="rounded-lg bg-[#0065D1] px-3 py-2 text-xs font-semibold text-white">Aprovar desconto deste carrinho</button></form>}</div></section>}
+    {sale.status==='completed'&&<div className="mb-4 flex flex-wrap items-center gap-3 text-sm print:hidden">
+      <ShareQuoteButton kind="venda" number={saleId.slice(0,8)} pdfUrl={`/app/${companyId}/${branchId}/pos/sales/${saleId}/pdf?download=1`}
+        message={[demoEnabled()?'*DEMONSTRAÇÃO · SEM COBRANÇA*':'',membership.company?.trade_name,`Venda ${saleId.slice(0,8)} · ${formatMoney(sale.total_cents)}`,
+          returns.length?'Devoluções registradas · '+formatMoney(returns.reduce((s,r)=>s+Number(r.refund_cents),0)):'','Comprovante comercial sem valor fiscal.'].filter(Boolean).join('\n')}/>
+    </div>}
     {manager&&demoEnabled()&&sale.status==='completed'&&<div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm print:hidden">
       <strong>Treinamento fiscal</strong>{['55','65'].map(model=><form key={model} action={createFiscalDraft}>
         {Object.entries({model,company_id:companyId,branch_id:branchId,sale_id:saleId}).map(([k,v])=><input key={k} type="hidden" name={k} value={v}/>)}

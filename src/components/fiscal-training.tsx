@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import {useActionState,useEffect,useState} from 'react';
 import {FileDown,FileCheck,ShieldAlert} from 'lucide-react';
 import {simulateFiscalStep,type TrainingResponse} from '@/app/fiscal-training-actions';
@@ -17,8 +16,8 @@ export function FiscalTraining({company,branch,draft,events}:{company:string;bra
       <div><p className="mb-1 text-xs font-bold uppercase tracking-widest text-blue-700">Treinamento · sem valor fiscal</p>
         <h2 className="text-xl font-bold">{status?fiscalStatus[status]:'Simular emissão'}</h2></div>
       {last&&<div className="flex flex-wrap gap-4 text-sm font-semibold text-blue-700">
-        <Link className="flex gap-1" href={file+'?format=pdf'}><FileDown size={18}/> PDF do exercício</Link>
-        <Link className="flex gap-1" href={file+'?format=xml'}><FileDown size={18}/> XML de treino</Link></div>}
+        <a className="flex gap-1" href={file+'?format=pdf'}><FileDown size={18}/> PDF do exercício</a>
+        <a className="flex gap-1" href={file+'?format=xml'}><FileDown size={18}/> XML de treino</a></div>}
     </div>
     <p className="mt-2 text-sm text-slate-600">O exercício usa a numeração de ensaio da filial. Nenhum dado é enviado à SEFAZ.
       O cancelamento da simulação preserva a venda, o caixa e o estoque.</p>

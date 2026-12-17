@@ -223,7 +223,7 @@ function Billing({data:d,run,busy}:Controls){
     <section className="hub-panel"><h2>Cobranças abertas · {open.length}</h2>
       {open.map(s=><div key={s.id} className="hub-entry"><div><strong>{money(s.amount_cents)} · {day(s.due_at)}</strong>
         <small>{s.reference}</small></div>
-        <Link className="hub-link" href={base(d)+'/finance/control/slip/'+s.id}>Baixar PDF</Link>
+        <a className="hub-link" href={base(d)+'/finance/control/slip/'+s.id}>Baixar PDF</a>
         <button disabled={busy||!account} onClick={()=>void run({action:'settle',entry:s.entry_id,slip:s.id,amount:Number(s.amount_cents),account,key:key()})}>Simular recebimento</button>
         <button className="secondary" disabled={busy} onClick={()=>void run({action:'cancel',entry:s.entry_id,slip:s.id,amount:Number(s.amount_cents),account:null,key:key()})}>Cancelar boleto</button>
       </div>)}
@@ -261,7 +261,13 @@ export function FinanceHub({data}:{data:HubData}){
   const props={data,run,busy};
   return <>
     {(notice||busy)&&<div className="hub-status print:hidden" role={notice?.error?'alert':'status'}>{busy?'Conferindo lançamentos…':notice?.text}</div>}
+    {data.demo&&['banco','cobrancas'].includes(data.tab)&&<section className="hub-panel print:hidden">
+      <div className="hub-head"><div><b>Praticar o financeiro</b>
+        <p>Cada exemplo cria uma mensalidade a receber de R$ 109,90 e uma despesa paga de R$ 23,50 no Banco Escola. Os valores entram nos relatórios de teste.</p></div>
+        <button className="secondary" type="button" disabled={busy} onClick={()=>void run({action:'exercise',key:key()})}>Criar exemplo financeiro</button>
+      </div>
+    </section>}
     {data.tab==='centros'?<Dimensions {...props}/>:data.tab==='comissoes'?<Commissions {...props}/>:
-      data.tab==='banco'?<Statement {...props}/>:data.tab==='cobrancas'?<Billing {...props}/>:<Results report={data.report} month={data.month}/>}
+      data.tab==='banco'?<Statement key={data.accounts[0]?.id} {...props}/>:data.tab==='cobrancas'?<Billing key={data.accounts[0]?.id} {...props}/>:<Results report={data.report} month={data.month}/>}
   </>;
 }
