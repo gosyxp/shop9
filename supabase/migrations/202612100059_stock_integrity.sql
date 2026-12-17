@@ -57,7 +57,12 @@ begin
   v_total := case when p_kind='reversal' then v_original.total_cost_cents
                   when v_cost is not null then round(abs(p_quantity)*v_cost)::bigint end;
   if p_kind='reversal' and v_total is not null and (v_average is not null or v_before=0) then
-    v_value := coalesce(v_before*v_average,0) + sign(p_quantity)*v_total;
+    -- Weighted cost was computed before rounding the entry to whole cents.
+    -- Undo that same amount for fractional units. If an older movement's unit
+    -- cost was itself rounded and cannot explain its total, keep the posted value.
+    v_value := coalesce(v_before*v_average,0) +
+      case when v_cost is not null and round(abs(p_quantity)*v_cost)=v_total
+        then p_quantity*v_cost else sign(p_quantity)*v_total end;
     if round(v_value)<0 or (v_after=0 and round(v_value)<>0) then
       raise exception 'reversal leaves inconsistent stock value';
     end if;

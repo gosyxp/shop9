@@ -149,6 +149,22 @@ try {
   assert.equal((await avancar('complete')).status,'completed');
   assert.equal(await saldo(de),9);
   assert.equal(await saldo(equivalente),1);
+  // Rounding a 20 g opening before removing it changes the cost of the 120 g left.
+  const balanca = await filial('Mercado por peso');
+  const granel = (await one(
+    'select public.create_product_with_opening($1,$2,$3::jsonb,0.02) as id',empresa,balanca,
+    JSON.stringify({name:'Item a granel',sku:'KG-1',unit:'KG',sale_price_cents:500,acquisition_cost_cents:101})
+  )).id;
+  const inicial = await one("select id,location_id from stock_movements where product_id=$1 and kind='opening'",granel);
+  const local = [empresa,balanca,inicial.location_id,granel];
+  await one("select public.record_stock_movement($1,$2,$3,$4,'adjustment_in',0.12,254,'Entrada fracionada',null,gen_random_uuid())",...local);
+  await one("select public.record_stock_movement($1,$2,$3,$4,'reversal',-0.02,null,'Estorno',null,gen_random_uuid(),$5)",...local,inicial.id);
+  assert.equal(await saldo(granel),0.12);
+  assert.equal(Number((await one('select known_value_cents from stock_dashboard($1,$2)',empresa,balanca)).known_value_cents),30);
+  await db.exec('reset role');
+  const custoFracionado=await one(`select sum(sign(quantity_delta)*total_cost_cents)::int as total
+    from stock_movements where product_id=$1`,granel);
+  assert.equal(custoFracionado.total,30);
   console.log('Custo do estorno, alteração de escopo do inventário e equivalência entre filiais conferidos.');
 } finally {
   await db.close();
