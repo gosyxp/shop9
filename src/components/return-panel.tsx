@@ -10,13 +10,13 @@ export function ReturnPanel({companyId,branchId,saleId,status,lines,sessions,ref
 }){
   const [state,action,pending]=useActionState<PosState,FormData>(returnSale,{});
   const [cancelState,cancelAction,cancelPending]=useActionState<PosState,FormData>(cancelSuspendedSale,{});
+  const [quantities,setQty]=useState<Record<string,string>>({});
   const [key,setKey]=useState('');
   useEffect(()=>{queueMicrotask(()=>setKey(crypto.randomUUID()));},[]);
   useEffect(()=>{if(state.message)queueMicrotask(()=>{setQty({});setKey(crypto.randomUUID())});},[state]);
   const credit=methods.includes('on_account');
   const available=[...new Set(methods.filter(m=>demo&&['pix','credit_card','debit_card'].includes(m)))];
   const [method,selectMethod]=useState(credit?'on_account':available[0]??'cash');
-  const [quantities,setQty]=useState<Record<string,string>>({});
   const remaining=lines.filter(line=>line.returned<line.quantity);
   const qty=(id:string)=>Number((quantities[id]||'0').replace(',','.'));
   const entire=remaining.every(line=>Math.abs(line.quantity-line.returned-qty(line.id))<0.00001);

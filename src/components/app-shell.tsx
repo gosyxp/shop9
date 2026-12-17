@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Boxes, Building2, ChevronDown, CircleDollarSign, Clock3, Command, FileText, KeyRound, LayoutDashboard, LogOut, Menu, Package, Plus, Search, ShoppingCart, Users, Wifi, WifiOff, X } from 'lucide-react';
+import { BarChart3, Boxes, Building2, ChevronDown, CircleDollarSign, Clock3, Command, FileText, KeyRound, LayoutDashboard, LogOut, Menu, Package, Plus, Search, ShoppingCart, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { Brand } from '@/components/brand';
 import { ThemeSelect } from '@/components/theme-select';
 import { AccessibilityPanel } from '@/components/accessibility-panel';
@@ -22,7 +22,7 @@ const areaRoutes: Record<OperationalArea,string[]> = {
   owner: [],
   seller: ['commercial','pos','pos/mobile','quotes','orders','customers','products'],
   stock: ['products','products/labels','stock','stock/inventory','stock/movements','purchases','nfe-imports'],
-  finance: ['finance','reports'],
+  finance: ['finance','finance/control','reports'],
   cash: ['pos','pos/mobile','commercial','products'],
 };
 const groups: { title: string; items: Item[] }[] = [
@@ -39,7 +39,7 @@ const groups: { title: string; items: Item[] }[] = [
   ] },
   { title: 'Compras', items: [{label:'Compras e abastecimento',slug:'purchases'}, {label:'Leitor de notas fiscais',slug:'nfe-imports'}] },
   { title: 'Gestão', items: [
-    {label:'Financeiro',slug:'finance',icon:CircleDollarSign}, {label:'Vendedores',slug:'salespeople',icon:Users},
+    {label:'Financeiro',slug:'finance',icon:CircleDollarSign}, {label:'Controladoria',slug:'finance/control'}, {label:'Vendedores',slug:'salespeople',icon:Users},
     {label:'Relatórios',slug:'reports'}, {label:'Documentos fiscais',slug:'fiscal'},
   ] },
 ];
@@ -155,6 +155,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
       { label:'Inventário', href:`${base}/stock/inventory`, icon:Boxes, enabled:canManage },
       { label:'Estoque', href:`${base}/stock`, icon:Boxes, enabled:canManage },
       { label:'Financeiro', href:`${base}/finance`, icon:CircleDollarSign, enabled:canManage },
+      { label:'Controladoria', href:`${base}/finance/control`, icon:BarChart3, enabled:canManage },
       { label:'Compras', href:`${base}/purchases`, icon:ShoppingCart, enabled:canManage },
       { label:'Leitor de NF-e', href:`${base}/nfe-imports`, icon:FileText, enabled:canManage },
       { label:'Documentos fiscais', href:`${base}/fiscal`, icon:FileText, enabled:canManage },
