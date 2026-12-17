@@ -75,7 +75,7 @@ export function NfeReader({segment,companyId,branchId,taxId,demo}:{segment:strin
       {sample&&<div className="mt-3 text-sm">
         <strong>NF-e {sample.n} · demonstração</strong>
         {qr&&<div className="mt-3 flex flex-wrap items-center gap-4">
-          <div className="h-40 w-40 shrink-0 rounded-md bg-white bg-contain bg-center bg-no-repeat" style={{backgroundImage:`url(${qr})`}} role="img" aria-label="QR de teste da chave de acesso"/>
+          <div className="h-40 w-40 shrink-0 rounded-md" style={{background:`white url(${qr}) center / contain no-repeat`,imageRendering:"pixelated"}} role="img" aria-label="QR de teste da chave de acesso"/>
           <div className="min-w-0 flex-1 basis-40">
             <p className="mb-2 select-all break-all font-mono">{sample.key}</p>
             <p>Leia a imagem em outro aparelho ou salve e use o botão de foto. O QR contém só a chave.</p>

@@ -54,7 +54,7 @@ export function DemoTender({method,amount,ready,referenceKey,onChange,tender,ins
       <strong className="tr-test-tag">DEMONSTRAÇÃO · SEM COBRANÇA</strong>
       <h3>{title} {method==='credit_card'&&`· ${installments}x`}</h3>
       <strong className="tr-pay-total">{formatMoney(amount)}</strong>
-      {pix&&qr&&<div className="tr-test-qr" style={{backgroundImage:`url(${qr})`}} role="img" aria-label="QR Code de treinamento sem valor bancário"/>}
+      {pix&&qr&&<div className="tr-test-qr" style={{background:`white url(${qr}) center / contain no-repeat`,imageRendering:"pixelated"}} role="img" aria-label="QR Code de treinamento sem valor bancário"/>}
       <p>{pix?'O QR contém apenas a referência de teste.':'TEF de treinamento. Não use cartão ou senha.'}</p>
       <p>{tender?.reference} · até {tender&&new Date(tender.expires_at).toLocaleTimeString('pt-BR')}</p>
       <div className="tr-tender-actions">

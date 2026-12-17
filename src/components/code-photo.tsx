@@ -1,9 +1,11 @@
 'use client';
 import {useState} from 'react';
-import {Camera} from 'lucide-react';
+import {Camera,ImagePlus} from 'lucide-react';
+
+class PhotoError extends Error {}
 
 async function readCode(file:File){
-  if(!/^image\/(png|jpe?g|webp)$/i.test(file.type)||file.size>10*1024*1024)throw Error('Use uma foto JPEG, PNG ou WebP de até 10 MB.');
+  if(!/^image\/(png|jpe?g|webp)$/i.test(file.type)||file.size>10*1024*1024)throw new PhotoError('Use uma foto JPEG, PNG ou WebP de até 10 MB.');
   const image=await createImageBitmap(file);
   try {
     const {RGBLuminanceSource,BinaryBitmap,HybridBinarizer,MultiFormatReader,DecodeHintType,BarcodeFormat}=await import('@zxing/library');
@@ -11,7 +13,7 @@ async function readCode(file:File){
     hints.set(DecodeHintType.TRY_HARDER,true);
     hints.set(DecodeHintType.POSSIBLE_FORMATS,[BarcodeFormat.CODE_128,BarcodeFormat.EAN_13,BarcodeFormat.EAN_8,BarcodeFormat.UPC_A,BarcodeFormat.QR_CODE]);
     const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
-    if(!ctx)throw Error('Leitura de imagem indisponível.');
+    if(!ctx)throw new PhotoError('Leitura de imagem indisponível.');
     const factor=Math.min(1,2200/Math.max(image.width,image.height));
     const w=ctx.canvas.width=Math.max(1,Math.round(image.width*factor)),h=ctx.canvas.height=Math.max(1,Math.round(image.height*factor));
     ctx.fillStyle='white';ctx.fillRect(0,0,w,h);ctx.drawImage(image,0,0,w,h);
@@ -22,14 +24,21 @@ async function readCode(file:File){
 }
 export function CodePhoto({onRead,label='Ler código por foto'}:{onRead:(value:string)=>void;label?:string}){
   const [reading,setReading]=useState(false),[error,setError]=useState('');
-  return <div><label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-blue-300 bg-white px-4 py-3 text-sm font-semibold text-blue-800 focus-within:ring-2">
-    <Camera size={18}/>{reading?'Lendo imagem…':label}
-    <input className="sr-only" type="file" disabled={reading} accept="image/jpeg,image/png,image/webp" capture="environment"
-      onChange={async e=>{
-        const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(!file)return;
-        setReading(true);setError('');
-        try{onRead(await readCode(file))}catch{setError('Código não identificado. Aproxime a imagem, tire outra foto ou digite o código.')}
-        finally{setReading(false)}
-      }}/></label>
-    {error&&<p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}</div>;
+  async function load(event:React.ChangeEvent<HTMLInputElement>){
+    const file=event.currentTarget.files?.[0];event.currentTarget.value='';
+    if(!file||reading)return;
+    setReading(true);setError('');
+    try{onRead(await readCode(file))}
+    catch(err){setError(err instanceof PhotoError?err.message:'Código não identificado. Aproxime a imagem, tire outra foto ou digite o código.')}
+    finally{setReading(false)}
+  }
+  const field='inline-flex cursor-pointer items-center gap-2 rounded-xl border border-blue-300 bg-white px-4 py-3 text-sm font-semibold text-blue-800 focus-within:ring-2';
+  return <div className="flex flex-wrap gap-2"><label className={field}>
+    <ImagePlus size={18}/>{reading?'Lendo imagem…':label}
+    <input className="sr-only" type="file" disabled={reading} accept="image/jpeg,image/png,image/webp" onChange={load}/></label>
+    <div className="hidden [@media(pointer:coarse)]:block"><label className={field}>
+      <Camera size={18}/>Câmera
+      <input className="sr-only" type="file" disabled={reading} accept="image/*" capture="environment" onChange={load}/>
+    </label></div>
+    {error&&<p role="alert" className="basis-full text-sm text-red-800">{error}</p>}</div>;
 }
