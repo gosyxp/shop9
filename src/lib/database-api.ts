@@ -107,7 +107,7 @@ class LocalQuery {
 // this registry against the migrated database and the calls in src/.
 export const tableFunctions = new Set([
   'search_products', 'search_customers', 'stock_dashboard', 'stock_replenishment',
-  'stock_stagnant_products', 'stock_report_rows', 'dashboard_period', 'import_products',
+  'stock_stagnant_products', 'stock_report_rows', 'stock_transfer_options', 'dashboard_period', 'import_products',
   'unreconciled_bank_transactions', 'salesperson_options', 'salesperson_performance',
   'quote_customer_summary', 'commercial_customer_summary', 'operator_account_options', 'company_logo_data',
 ]);
