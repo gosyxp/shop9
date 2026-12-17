@@ -71,7 +71,7 @@ try {
   const missing = (await db.query(`select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where n.nspname='public' and c.relkind='r' and not c.relrowsecurity order by c.relname`)).rows;
   assert.deepEqual(missing, [], 'Todas as tabelas públicas precisam de RLS.');
-  assert.equal(counts.rows[0].rls, 63);
-  assert.equal(counts.rows[0].policies, 74);
+  assert.equal(counts.rows[0].rls, 64);
+  assert.equal(counts.rows[0].policies, 75);
   console.log(`Esquema local compatível com ${migrationCount} migrações; identidade isolada; ${counts.rows[0].rls} tabelas RLS e ${counts.rows[0].policies} políticas.`);
 } finally { await db.close(); }

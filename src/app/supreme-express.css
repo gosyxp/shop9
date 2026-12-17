@@ -249,3 +249,10 @@
 .pos-experience .tr-voucher-tools{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;flex:1 0 100%;min-width:0}
 .pos-experience .tr-voucher-tools button{padding:.45rem .65rem;background:#eaf3ff;color:#124d97;border-radius:.6rem;font-size:.9rem;font-weight:600}
 .pos-experience .tr-voucher-tools input{min-width:9rem;flex:1;color:#0c2c51;background:white;border:1px solid #9bc1f1;border-radius:.5rem;padding:.65rem}
+
+.tr-pos-filter{display:flex;align-items:center;gap:.45rem;overflow-x:auto;padding:.2rem 0 .4rem;flex-shrink:0;max-width:100%}
+.tr-pos-filter>button,.tr-pos-filter>div label{flex:none;white-space:nowrap;display:inline-flex;align-items:center;gap:.45rem;border:1px solid #b4cde9;border-radius:.65rem;padding:.45rem .7rem;font-size:.88rem;line-height:1.22;min-height:2.2rem;font-weight:650;color:#114d8f;background:#f1f7ff;cursor:pointer}
+.tr-pos-filter>button[aria-pressed=true],.tr-pos-filter>button:hover,.tr-pos-filter>div label:hover{background:#125fb7;color:#fff}
+.tr-collection-info{font-size:.92rem;font-weight:600;margin:.25rem 0;overflow-wrap:anywhere}
+.tr-pos-filter input[type=file]{width:1px;height:1px;position:absolute;clip-path:inset(100%)}
+.pos-express .pos-work-area:has(.tr-collection-info),.pos-work-area:has(.tr-collection-info){overflow-y:auto}

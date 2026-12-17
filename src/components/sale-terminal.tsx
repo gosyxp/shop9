@@ -14,11 +14,12 @@ import { BrandMark } from '@/components/brand-mark';
 import { ThemeSelect } from '@/components/theme-select';
 import { readThemePreference, saveThemePreference, themePreferenceEvent, type ThemePreference } from '@/lib/theme-preference';
 import type { CashSession } from '@/components/cash-panel';
+import {CodePhoto} from '@/components/code-photo';
 import { exactProductCode } from '@/lib/pos-search';
 import { productPhotoUrl } from '@/lib/product-photo-url';
 import { demoProductPhoto } from '@/lib/demo-product-photo';
 
-type Product={wholesale_from?:number|null;wholesale_price_cents?:number|null;id:string;name:string;sku:string|null;barcode:string|null;internal_code?:string|null;category?:string|null;brand?:string|null;stock?:number;unit:string;sale_price_cents:number;has_photo?:boolean};
+type Product={scale_barcode?:string;scale_quantity?:number;similar_group?:string|null;variant_parent?:string|null;wholesale_from?:number|null;wholesale_price_cents?:number|null;id:string;name:string;sku:string|null;barcode:string|null;internal_code?:string|null;category?:string|null;brand?:string|null;stock?:number;unit:string;sale_price_cents:number;has_photo?:boolean};
 export type CartItem=Product&{quantity:number;discount:string;previousPrice?:number;unavailable?:boolean};
 type Payment={method:keyof typeof paymentNames;amount:string};
 type CustomerSnapshot={credit_available_cents:number;overdue_cents:number;debt_cents:number;last_purchase:string|null;sales_in_branch:number;price_table:string|null};
@@ -54,6 +55,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   }),[basket]);
   const [voucher,setVoucher]=useState('');
   const [query,setQuery]=useState('');
+  const [collection,setCollection]=useState<{filter:'popular'|'bulk'|'similar';source?:string;name?:string}>();
   const [results,setResults]=useState<Product[]>([]);
   const [resultQuery,setResultQuery]=useState('');
   const [pendingCode,setPendingCode]=useState('');
@@ -156,7 +158,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     authorize(null);setParts(1);
     setVoucher('');setCart([]);setDiscount('0,00');setSurcharge('0,00');setCustomer('');setCustomerId('');
     setSellerId(assignedSellerId??'');setDueAt('');setPayments([{method:'cash',amount:''}]);
-    setTendered('');setPendingCode('');setQuery('');setCustomerExpanded(false);setPriceCheck(false);
+    setTendered('');setCollection(undefined);setPendingCode('');setQuery('');setCustomerExpanded(false);setPriceCheck(false);
     setCustomerQuery('');setMatches(null);setCustomerSearchError(false);
     setKey(crypto.randomUUID());searchRef.current?.focus();
   },[assignedSellerId]);
@@ -196,13 +198,18 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
       resetCart();
     });
   },[state.saleId,state.message,resetCart,resumeMissing,router,base]);
+  const filterProducts=(filter:'popular'|'bulk'|'similar',product?:Product)=>{
+    setQuery('');setPendingCode('');setResults([]);setSearchError('');setFavoriteOnly(false);
+    setCollection({filter,source:product?.id,name:product?.name});
+  };
   const add=(product:Product)=>{
+    const amount=product.scale_quantity??1;
     setCart(current=>{
       const exists=current.find(item=>item.id===product.id);
-      return exists?current.map(item=>item.id===product.id?{...item,quantity:Number((item.quantity+1).toFixed(4))}:item)
-        :[...current,{...product,quantity:1,discount:'0,00'}];
+      return exists?current.map(item=>item.id===product.id?{...item,quantity:Number((item.quantity+amount).toFixed(4))}:item)
+        :[...current,{...product,quantity:amount,discount:'0,00'}];
     });
-    setPendingCode('');setQuery('');setPriceCheck(false);searchRef.current?.focus();
+    setCollection(undefined);setPendingCode('');setQuery('');setPriceCheck(false);searchRef.current?.focus();
   };
   // Scanners often send Enter before the debounced response arrives. Never
   // select a partial name from the previous results while waiting for a code.
@@ -223,6 +230,10 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     const timer=setTimeout(async()=>{
       try{
         const params=new URLSearchParams({company:companyId,branch:branchId,q:term,page:'0'});
+        if(!term&&collection){
+          params.set('filter',collection.filter);
+          if(collection.source)params.set('source',collection.source);
+        }
         const response=await fetch(`/api/products/search?${params}`,{signal:controller.signal,cache:'no-store'});
         if(!response.ok)throw new Error();
         const body=await response.json() as {items:Product[]};
@@ -230,7 +241,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
       }catch{if(!controller.signal.aborted)receiveSearch(term,null);}
     },term?180:0);
     return()=>{clearTimeout(timer);controller.abort();};
-  },[companyId,branchId,query]);
+  },[companyId,branchId,query,collection]);
   const lineBases=useMemo(()=>cart.map(item=>lineAmountCents(item.quantity,item.sale_price_cents)??0),[cart]);
   const lineTotals=useMemo(()=>cart.map((item,index)=>
     Math.max(0,lineBases[index]-(toCents(item.discount)??0))),[cart,lineBases]);
@@ -262,7 +273,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     if(!query.trim()||resultQuery===query.trim())return true;
     const needle=fold(query.trim());return [product.name,product.sku,product.internal_code,product.barcode,product.brand,product.category].some(value=>value&&fold(value).includes(needle));
   }).sort((a,b)=>{
-    if(segment!=='bakery'||display!=='express'||query.trim())return 0;
+    if(collection||segment!=='bakery'||display!=='express'||query.trim())return 0;
     const rank=(name:string)=>{const index=bakeryOrder.indexOf(fold(name));return index<0?bakeryOrder.length:index;};
     return rank(a.name)-rank(b.name);
   });
@@ -275,7 +286,8 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
       setPendingCode(term);
       return;
     }
-    const chosen=exact??(ready?visibleResults[activeResult]:undefined);
+    const chosen=exact??(ready&&!/^\d{8,}$/.test(term)?visibleResults[activeResult]:undefined);
+    if(!chosen&&ready)setSearchError('Confira o código ou selecione o produto.');
     if(chosen)add(chosen);
   };
   const categories=['Todos',...new Set(results.map(product=>product.category).filter((value):value is string=>!!value))];
@@ -368,17 +380,34 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
           <button type="button" className="ml-auto rounded-lg border px-3 py-2 text-sm font-semibold" onClick={()=>setMode('classic')}>PDV Comercial</button></div>}
         {(display!=='express'||openSessions.length!==1)&&<label className="pos-session-select">Caixa aberto<select value={activeSessionId} onChange={event=>setSessionId(event.target.value)}><option value="">Selecione um caixa</option>{openSessions.map(session=><option key={session.id} value={session.id}>{session.register_name}</option>)}</select></label>}
         <label className="pos-search"><Barcode size={22}/><input ref={searchRef} value={query} onChange={event=>{
-          setPendingCode('');setSearchError('');setActiveResult(0);setQuery(event.target.value);setFavoriteOnly(false);
+          setPendingCode('');setSearchError('');setActiveResult(0);setCollection(undefined);setQuery(event.target.value);setFavoriteOnly(false);
         }} onKeyDown={event=>{
           if(event.key==='ArrowDown'){event.preventDefault();setActiveResult(value=>Math.max(0,Math.min(value+1,9,visibleResults.length-1)));}
           if(event.key==='ArrowUp'){event.preventDefault();setActiveResult(value=>Math.max(value-1,0));}
           if(event.key==='Enter'){event.preventDefault();if(!event.repeat)submitProductSearch();}
         }} aria-label="Pesquisar produto, código ou código de barras" placeholder={display==='express'?'Digite o produto, código ou leia o código de barras...':'Nome, prefixo, código, barras, marca ou categoria'}/><kbd>{shortcuts.search}</kbd><Search size={19}/></label>
+        <div className="tr-pos-filter">
+          <CodePhoto label="Ler por foto" onRead={value=>{
+            const term=value.trim();
+            if(!term||term.length>120){setSearchError('Use a foto de um código de produto.');return}
+            setCollection(undefined);setFavoriteOnly(false);setSearchError('');setActiveResult(0);
+            if(term===query.trim()&&resultQuery===term){
+              const match=exactProductCode(results,term);if(match&&!priceCheck)add(match);
+              else setSearchError('Confira o código e selecione o produto.');
+            }else{setQuery(term);setPendingCode(term)}
+          }}/>
+          {collection&&<button type="button" onClick={()=>setCollection(undefined)}>Todos ×</button>}
+          <button type="button" aria-pressed={collection?.filter==='popular'} onClick={()=>filterProducts('popular')}>Mais vendidos</button>
+          <button type="button" aria-pressed={collection?.filter==='bulk'} onClick={()=>filterProducts('bulk')}>Atacado</button>
+          {query&&visibleResults[activeResult]&&<button type="button" onClick={()=>filterProducts('similar',visibleResults[activeResult])}>Similares e grade</button>}
+        </div>
+        {collection&&<p className="tr-collection-info" role="status">{collection.filter==='similar'?'Alternativas para '+collection.name:collection.filter==='popular'?'Mais vendidos nos últimos 30 dias':'Produtos com preço por quantidade'}
+          {results.length===0?' · Sem itens para exibir':''}</p>}
         {pendingCode&&<p role="status" className="mt-2 text-xs">Conferindo o código do produto…</p>}
         {searchError&&<p role="alert" className="mt-2 text-xs text-[#b42318]">{searchError}</p>}
         {priceCheck&&<p className="pos-price-note">Consulta de preço ativa. Para incluir um produto, use o botão Adicionar.</p>}
-        {query&&<div className="pos-results" role="listbox" aria-label="Resultados de produtos">{visibleResults.slice(0,10).map((product,index)=><div key={product.id} className={activeResult===index?'selected':''} role="option" aria-selected={activeResult===index}><span className="pos-result-photo">{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={48} height={48} alt=""/>:<Package size={23}/>}</span><button type="button" onClick={()=>priceCheck?setActiveResult(index):add(product)}><strong>{product.name}</strong><small>{product.sku??product.internal_code??product.barcode??'Sem código'} · {product.brand??product.category??'Catálogo'} · Estoque {product.stock??0} {product.unit}</small></button><strong>{formatMoney(product.sale_price_cents)}</strong>{priceCheck&&<button type="button" onClick={()=>add(product)}>Adicionar</button>}</div>)}{!visibleResults.length&&!pendingCode&&resultQuery===query.trim()&&<p>Nenhum produto encontrado nesta filial.</p>}</div>}
-        {(display==='classic'||display==='express')&&<div className="pos-classic-discovery"><div className="pos-classic-categories"><button type="button" className={!query&&!favoriteOnly?'active':''} onClick={()=>{setPendingCode('');setQuery('');setFavoriteOnly(false);}}>Todos</button><button type="button" disabled title="Ranking de vendas ainda não disponível">Mais vendidos</button><button type="button" disabled title="Promoções ainda não cadastradas">Promoções</button><button type="button" className={favoriteOnly?'active':''} onClick={()=>setFavoriteOnly(value=>!value)}><Star size={16}/> Favoritos</button></div><div className="pos-classic-featured"><div>{visibleResults.slice(0,8).map((product,index)=><div className="pos-quick-tile" key={product.id}><button type="button" className="pos-quick-favorite" onClick={()=>toggleFavorite(product.id)} aria-label={favorites.includes(product.id)?`Remover ${product.name} dos favoritos`:`Favoritar ${product.name}`}><Star size={17} fill={favorites.includes(product.id)?'currentColor':'none'}/></button><button type="button" className="pos-quick-product" onClick={()=>add(product)}>{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={160} height={112} alt="" className="pos-feature-photo" loading={index===0?"eager":"lazy"}/>:<span className="pos-feature-icon">{fold(product.name).includes('cafe')?<Coffee size={43}/>:fold(product.name).includes('leite')?<Milk size={43}/>:fold(product.name).includes('agua')?<Droplets size={43}/>:<Package size={43}/>}</span>}<strong>{product.name}</strong><small>{display==='express'?`(${product.unit.toLowerCase()})`:`Cód. ${product.sku??product.internal_code??'—'}`}</small><b>{formatMoney(product.sale_price_cents)}</b><em>Estoque: {product.stock??0} {product.unit}</em></button></div>)}</div>{favoriteOnly&&!visibleResults.length&&<p>Marque produtos na estrela para exibir seus favoritos.</p>}</div></div>}
+        {(query||collection)&&<div className="pos-results" role="listbox" aria-label="Resultados de produtos">{visibleResults.slice(0,10).map((product,index)=><div key={product.id} className={activeResult===index?'selected':''} role="option" aria-selected={activeResult===index}><span className="pos-result-photo">{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={48} height={48} alt=""/>:<Package size={23}/>}</span><button type="button" onClick={()=>priceCheck?setActiveResult(index):add(product)}><strong>{product.name}</strong><small>{product.sku??product.internal_code??product.barcode??'Sem código'} · {product.brand??product.category??'Catálogo'} · Estoque {product.stock??0} {product.unit}{product.scale_quantity?' · '+product.scale_quantity.toLocaleString('pt-BR')+' kg':''}{product.wholesale_from?' · '+formatMoney(product.wholesale_price_cents)+' a partir de '+Number(product.wholesale_from):''}</small></button><strong>{formatMoney(product.sale_price_cents)}</strong>{priceCheck&&<button type="button" onClick={()=>add(product)}>Adicionar</button>}</div>)}{!visibleResults.length&&!pendingCode&&resultQuery===query.trim()&&<p>Nenhum produto encontrado nesta filial.</p>}</div>}
+        {(display==='classic'||display==='express')&&<div className="pos-classic-discovery"><div className="pos-classic-categories"><button type="button" className={!query&&!favoriteOnly?'active':''} onClick={()=>{setCollection(undefined);setPendingCode('');setQuery('');setFavoriteOnly(false);}}>Todos</button><button type="button" className={favoriteOnly?'active':''} onClick={()=>{setCollection(undefined);setFavoriteOnly(value=>!value)}}><Star size={16}/> Favoritos</button></div><div className="pos-classic-featured"><div>{visibleResults.slice(0,8).map((product,index)=><div className="pos-quick-tile" key={product.id}><button type="button" className="pos-quick-favorite" onClick={()=>toggleFavorite(product.id)} aria-label={favorites.includes(product.id)?`Remover ${product.name} dos favoritos`:`Favoritar ${product.name}`}><Star size={17} fill={favorites.includes(product.id)?'currentColor':'none'}/></button><button type="button" className="pos-quick-product" onClick={()=>add(product)}>{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={160} height={112} alt="" className="pos-feature-photo" loading={index===0?"eager":"lazy"}/>:<span className="pos-feature-icon">{fold(product.name).includes('cafe')?<Coffee size={43}/>:fold(product.name).includes('leite')?<Milk size={43}/>:fold(product.name).includes('agua')?<Droplets size={43}/>:<Package size={43}/>}</span>}<strong>{product.name}</strong><small>{display==='express'?`(${product.unit.toLowerCase()})`:`Cód. ${product.sku??product.internal_code??'—'}`}</small><b>{formatMoney(product.sale_price_cents)}</b><em>Estoque: {product.stock??0} {product.unit}</em></button></div>)}</div>{favoriteOnly&&!visibleResults.length&&<p>Marque produtos na estrela para exibir seus favoritos.</p>}</div></div>}
         {display==='express'&&<button type="button" className="pos-express-all-products" onClick={()=>setMode('touch')}><LayoutGrid size={22}/>Ver todos os produtos</button>}
         {display==='touch'&&<div className="pos-touch-catalog"><div className="pos-categories"><button type="button" className={favoriteOnly?'active':''} onClick={()=>setFavoriteOnly(!favoriteOnly)}><Star size={16}/> Favoritos</button>{categories.map(name=><button type="button" key={name} className={!favoriteOnly&&name==='Todos'?'active':''} onClick={()=>{setPendingCode('');setFavoriteOnly(false);setQuery(name==='Todos'?'':name);}}>{name}</button>)}</div><div className="pos-product-grid">{visibleResults.slice(0,12).map(product=><div key={product.id} className="pos-product-tile"><button type="button" className="pos-favorite" aria-label={favorites.includes(product.id)?`Remover ${product.name} dos favoritos`:`Favoritar ${product.name}`} onClick={()=>toggleFavorite(product.id)}><Star size={17} fill={favorites.includes(product.id)?'currentColor':'none'}/></button><button type="button" onClick={()=>add(product)}>{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={144} height={100} alt="" className="pos-touch-photo"/>:<span>{product.name.slice(0,2).toUpperCase()}</span>}<small>{product.sku??product.internal_code??'—'}</small><strong>{product.name}</strong><b>{formatMoney(product.sale_price_cents)}</b><em>Estoque: {product.stock??0} {product.unit}</em></button></div>)}</div>{favoriteOnly&&!visibleResults.length&&<p>Pesquise produtos e toque na estrela para marcar favoritos desta filial.</p>}</div>}
       </div><div className="pos-cart"><div className="pos-cart-title"><div><small>{display==='express'?'CARRINHO':'ITENS DA VENDA'}</small><h2>{display==='express'?'Itens da Venda':'Carrinho'} <span>{cart.length} {cart.length===1?'produto':'produtos'}</span></h2></div><button type="button" onClick={newSale}>{display==='express'?<Trash2 size={16}/>:<Plus size={16}/>} {display==='express'?'Limpar':'Nova venda'} <kbd>{shortcuts.new}</kbd></button></div>

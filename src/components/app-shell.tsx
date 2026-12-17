@@ -21,7 +21,7 @@ const areaLabels: Record<OperationalArea,string> = { owner:'Proprietário', sell
 const areaRoutes: Record<OperationalArea,string[]> = {
   owner: [],
   seller: ['commercial','pos','pos/mobile','quotes','orders','customers','products'],
-  stock: ['products','products/labels','stock','stock/inventory','stock/movements','purchases','nfe-imports'],
+  stock: ['products','products/catalog','products/labels','stock','stock/inventory','stock/movements','purchases','nfe-imports'],
   finance: ['finance','finance/control','reports'],
   cash: ['pos','pos/mobile','commercial','products'],
 };
@@ -151,6 +151,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
       { label:'Vendedores', href:`${base}/salespeople`, icon:Users, enabled:canManage },
       { label:'Clientes', href:`${base}/customers`, icon:Users, enabled:canManage },
       { label:'Produtos', href:`${base}/products`, icon:Package, enabled:true },
+      { label:'Grade e preços', href:`${base}/products/catalog`, icon:Boxes, enabled:canManage },
       { label:'Etiquetas', href:`${base}/products/labels`, icon:Package, enabled:canManage },
       { label:'Inventário', href:`${base}/stock/inventory`, icon:Boxes, enabled:canManage },
       { label:'Estoque', href:`${base}/stock`, icon:Boxes, enabled:canManage },
