@@ -107,75 +107,75 @@ export async function duplicateQuote(form:FormData){
   redirect(`/app/${v.company_id}/${v.branch_id}/quotes/${data}`);
 }
 
+const confirmation = scope.extend({
+  document_id: id, expected_updated_at: z.iso.datetime({offset:true}),
+});
+const saleConfirmation = confirmation.extend({session_id:id});
+
+function notice(message:string) {
+  if(message.includes('commercial document changed')) return 'changed';
+  if(message.includes('quote already converted')) return 'order';
+  if(message.includes('product prices changed')) return 'prices';
+  if(message.includes('insufficient stock')) return 'stock';
+  if(message.includes('cash session unavailable')) return 'session';
+  if(message.includes('quote unavailable')) return 'date';
+  return 'unavailable';
+}
+
+async function applyConfirmation(
+  v:z.infer<typeof confirmation> & {session_id?:string;delivery_due?:string},
+  kind:'quote'|'order', action:string,
+) {
+  const {supabase,membership}=await getScope(v.company_id,v.branch_id);
+  if(!manager(membership.role)) throw new Error('A operação exige perfil de gestão.');
+  const base=`/app/${v.company_id}/${v.branch_id}`;
+  const detail=`${base}/${kind}s/${v.document_id}`;
+  const {data,error}=await supabase.rpc('manage_commercial_document',{
+    p_company_id:v.company_id,p_branch_id:v.branch_id,p_document_id:v.document_id,p_kind:kind,
+    p_expected_updated_at:v.expected_updated_at,p_action:action,
+    p_session_id:v.session_id??null,p_delivery_due:v.delivery_due??null,
+  });
+  revalidatePath(detail);
+  if(error) redirect(`${detail}?notice=${notice(error.message)}`);
+  revalidatePath(`${base}/${kind}s`);
+  if(action==='sell'){
+    for(const page of ['orders','pos','stock','finance']) revalidatePath(`${base}/${page}`);
+    revalidatePath(base);
+    redirect(`${base}/pos/sales/${data}`);
+  }
+  if(action==='order'){
+    revalidatePath(`${base}/orders`);
+    redirect(`${base}/orders/${data}`);
+  }
+  redirect(detail);
+}
+
 export async function transitionQuote(form:FormData){
-  const parsed=scope.extend({document_id:id,status:z.enum(['sent','approved','rejected','cancelled','expired'])}).safeParse(Object.fromEntries(form));
-  if(!parsed.success)throw new Error('Transição inválida.');
-  const v=parsed.data,{supabase,membership}=await getScope(v.company_id,v.branch_id);
-  if(!manager(membership.role))throw new Error('Aprovação exige perfil de gestão.');
-  const {error}=await supabase.rpc('transition_quote',{p_document_id:v.document_id,p_status:v.status});
-  if(error)throw new Error('Não foi possível alterar o orçamento.');
-  revalidatePath(`/app/${v.company_id}/${v.branch_id}/quotes`);
-  redirect(`/app/${v.company_id}/${v.branch_id}/quotes/${v.document_id}`);
+  const parsed=confirmation.extend({status:z.enum(['sent','approved','rejected','cancelled','expired'])}).safeParse(Object.fromEntries(form));
+  if(!parsed.success) throw new Error('Transição inválida.');
+  await applyConfirmation(parsed.data,'quote',parsed.data.status);
 }
 
 export async function convertQuote(form:FormData){
-  const parsed=scope.extend({document_id:id,delivery_due:z.iso.date()}).safeParse(Object.fromEntries(form));
-  if(!parsed.success)throw new Error('Informe um prazo válido.');
-  const v=parsed.data,{supabase,membership}=await getScope(v.company_id,v.branch_id);
-  if(!manager(membership.role))throw new Error('Conversão exige perfil de gestão.');
-  const {data,error}=await supabase.rpc('convert_quote_to_order_with_terms',{p_quote_id:v.document_id,p_delivery_due:v.delivery_due});
-  if(error)throw new Error('Orçamento indisponível para conversão. Confira aprovação e validade.');
-  revalidatePath(`/app/${v.company_id}/${v.branch_id}/quotes`);
-  revalidatePath(`/app/${v.company_id}/${v.branch_id}/orders`);
-  redirect(`/app/${v.company_id}/${v.branch_id}/orders/${data}`);
+  const parsed=confirmation.extend({delivery_due:z.iso.date()}).safeParse(Object.fromEntries(form));
+  if(!parsed.success) throw new Error('Informe um prazo válido.');
+  await applyConfirmation(parsed.data,'quote','order');
 }
 
 export async function convertQuoteToCashSale(form:FormData){
-  const parsed=scope.extend({document_id:id,session_id:id}).safeParse(Object.fromEntries(form));
-  if(!parsed.success)throw new Error('Selecione um caixa aberto.');
-  const v=parsed.data,{supabase,membership}=await getScope(parsed.data.company_id,parsed.data.branch_id);
-  if(!manager(membership.role))throw new Error('Conversão em venda exige perfil de gestão.');
-  const {data,error}=await supabase.rpc('convert_quote_to_cash_sale_with_seller',{
-    p_quote_id:v.document_id,p_session_id:v.session_id,
-  });
-  if(error){
-    if(error.message.includes('insufficient stock'))throw new Error('Estoque insuficiente. Revise os itens antes de vender.');
-    if(error.message.includes('product prices changed'))throw new Error('Os preços mudaram. Crie uma proposta atualizada antes de vender.');
-    if(error.message.includes('cash session unavailable'))throw new Error('Abra um caixa autorizado antes de vender.');
-    if(error.message.includes('quote unavailable for sale'))throw new Error('O orçamento precisa estar aprovado e dentro da validade.');
-    throw new Error('Não foi possível concluir a venda. Confira o orçamento, o caixa e o estoque.');
-  }
-  const base=`/app/${v.company_id}/${v.branch_id}`;
-  revalidatePath(`${base}/quotes`);revalidatePath(`${base}/orders`);revalidatePath(`${base}/pos`);
-  revalidatePath(`${base}/stock`);revalidatePath(`${base}/finance`);revalidatePath(base);
-  redirect(`${base}/pos/sales/${data}`);
+  const parsed=saleConfirmation.safeParse(Object.fromEntries(form));
+  if(!parsed.success) throw new Error('Confira o orçamento e selecione um caixa aberto.');
+  await applyConfirmation(parsed.data,'quote','sell');
 }
 
 export async function transitionOrder(form:FormData){
-  const parsed=scope.extend({document_id:id,status:z.enum(['confirmed','picking','ready','delivered','cancelled'])}).safeParse(Object.fromEntries(form));
-  if(!parsed.success)throw new Error('Transição inválida.');
-  const v=parsed.data,{supabase,membership}=await getScope(v.company_id,v.branch_id);
-  if(!manager(membership.role))throw new Error('Alteração de pedido exige perfil de gestão.');
-  const {error}=await supabase.rpc('transition_order',{p_document_id:v.document_id,p_status:v.status});
-  if(error)throw new Error('Não foi possível alterar o pedido.');
-  revalidatePath(`/app/${v.company_id}/${v.branch_id}/orders`);
-  redirect(`/app/${v.company_id}/${v.branch_id}/orders/${v.document_id}`);
+  const parsed=confirmation.extend({status:z.enum(['confirmed','picking','ready','delivered','cancelled'])}).safeParse(Object.fromEntries(form));
+  if(!parsed.success) throw new Error('Transição inválida.');
+  await applyConfirmation(parsed.data,'order',parsed.data.status);
 }
 
 export async function convertOrderToSale(form:FormData){
-  const parsed=scope.extend({document_id:id,session_id:id}).safeParse(Object.fromEntries(form));
-  if(!parsed.success)throw new Error('Selecione um caixa aberto.');
-  const v=parsed.data,{supabase,membership}=await getScope(v.company_id,v.branch_id);
-  if(!manager(membership.role))throw new Error('Conversão em venda exige perfil de gestão.');
-  const {data,error}=await supabase.rpc('convert_order_to_cash_sale_with_seller',{p_order_id:v.document_id,p_session_id:v.session_id});
-  if(error){
-    if(error.message.includes('product prices changed'))throw new Error('Os preços mudaram. Revise o pedido antes de vender.');
-    if(error.message.includes('insufficient stock'))throw new Error('Estoque insuficiente. Revise os itens antes de vender.');
-    if(error.message.includes('cash session unavailable'))throw new Error('Abra um caixa autorizado antes de vender.');
-    if(error.message.includes('order unavailable'))throw new Error('O pedido precisa estar confirmado e disponível para venda.');
-    throw new Error('Não foi possível converter o pedido em venda. Confira o caixa e o estoque.');
-  }
-  const base=`/app/${v.company_id}/${v.branch_id}`;
-  revalidatePath(`${base}/orders`);revalidatePath(`${base}/pos`);revalidatePath(`${base}/stock`);revalidatePath(`${base}/finance`);revalidatePath(base);
-  redirect(`${base}/pos/sales/${data}`);
+  const parsed=saleConfirmation.safeParse(Object.fromEntries(form));
+  if(!parsed.success) throw new Error('Confira o pedido e selecione um caixa aberto.');
+  await applyConfirmation(parsed.data,'order','sell');
 }
