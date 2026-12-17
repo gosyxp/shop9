@@ -393,17 +393,3 @@ begin
   end if;
   return v_id;
 end; $$;
-
-create or replace function public.default_financial_account(p_company_id uuid,p_branch_id uuid,p_kind text)
-returns uuid language plpgsql security definer set search_path='' as $$
-declare v_id uuid;v_name text; v_kind text;
-begin
-  v_name:=case p_kind when 'cash' then 'Dinheiro' when 'voucher' then 'Vales de troca' when 'pix' then 'Pix · demonstração'
-    when 'credit_card' then 'TEF crédito · demonstração' when 'debit_card' then 'TEF débito · demonstração' else 'Recebimentos manuais' end;
-  v_kind:=case when p_kind='cash' then 'cash' when p_kind in ('pix','credit_card','debit_card') then 'bank' else 'other' end;
-  insert into public.financial_accounts(company_id,branch_id,name,kind) values(p_company_id,p_branch_id,v_name,v_kind)
-    on conflict(company_id,branch_id,name) do nothing;
-  select id into v_id from public.financial_accounts where company_id=p_company_id and branch_id=p_branch_id and name=v_name and kind=v_kind and active;
-  if v_id is null then raise exception 'financial account unavailable';end if;
-  return v_id;
-end; $$;

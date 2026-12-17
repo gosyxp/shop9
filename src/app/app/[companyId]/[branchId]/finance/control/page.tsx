@@ -19,7 +19,8 @@ export default async function Control({params,searchParams}:Input){
   const scope={p_company_id:companyId,p_branch_id:branchId};
   const zone=await supabase.rpc('company_timezone',{p_company_id:companyId});
   if(zone.error)throw Error('Não foi possível conferir o fuso da loja.');
-  const today=new Intl.DateTimeFormat('en-CA',{timeZone:String(zone.data),year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const timestamp=new Date();
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:String(zone.data),year:'numeric',month:'2-digit',day:'2-digit'}).format(timestamp);
   const month=z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/).catch(today.slice(0,7)).parse(filters.month);
   const tab=tabs.find(t=>t[0]===filters.tab)?.[0]??'dre',demo=demoEnabled();
   const page=z.coerce.number().int().min(1).max(20000).catch(1).parse(filters.page);
@@ -39,7 +40,7 @@ export default async function Control({params,searchParams}:Input){
   ]);
   if([report,accounts,dimensions,records,tx,slips,attempts].some(r=>r?.error))throw Error('Os dados de controladoria estão indisponíveis.');
   const datedRows=<T extends {due_at:string|null}>(items:T[])=>items.map(row=>({...row,due_at:quoteDateInput(row.due_at)}));
-  const data:HubData={companyId,branchId,month,today,demo,tab,asOf:Date.now(),accounts:accounts.data??[],dimensions:dimensions.data??[],entries:datedRows(records.data??[]),
+  const data:HubData={companyId,branchId,month,today,demo,tab,asOf:timestamp.valueOf(),accounts:accounts.data??[],dimensions:dimensions.data??[],entries:datedRows(records.data??[]),
     report:report.data,transactions:tx?.data??[],slips:datedRows(slips?.data??[]),attempts:attempts?.data??[]};
   const base=`/app/${companyId}/${branchId}/finance`,dated=['dre','comissoes','banco'].includes(tab);
   const href=(tab:string,n=1,filter='')=>`${base}/control?${new URLSearchParams({month,tab,page:String(n),q:filter})}`;

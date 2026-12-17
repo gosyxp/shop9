@@ -8,6 +8,8 @@ try{
   const one=async(sql,args)=>(await rows(sql,args))[0];
   const {co,br,prod}=await one("select company_id co,branch_id br,id prod from products where sku='R26-TEST' limit 1");
   const {session}=await one("select open_cash_session($1,$2,'Turno de teste',5000) as session",[co,br]);
+  await one("select create_financial_account($1,$2,'Pix · demonstração','other')",[co,br]);
+  await one("select create_financial_account($1,$2,'TEF débito · demonstração','bank')",[co,br]);
   const order=(method='pix')=>({p_company_id:co,p_branch_id:br,p_session_id:session,p_request_key:uuid(),p_mode:'complete',
     p_items:[{product_id:prod,unit:'UN',quantity:2,unit_price_cents:980,discount_cents:0}],p_payments:[{method,amount_cents:1960}],
     p_discount_cents:0,p_surcharge_cents:0,installments:method==='credit_card'?3:1});
@@ -45,7 +47,7 @@ try{
     assert.equal(await stock(),initial-2);
     const [{n}]=await rows(`select count(*)::int n from financial_transactions t join financial_entries e on e.id=t.entry_id
       join sale_payments p on p.id=e.sale_payment_id join financial_accounts a on a.id=t.account_id
-      where p.tender_id=$1 and t.delta_cents=1960 and a.kind='bank'`,[id]);
+      where p.tender_id=$1 and t.delta_cents=1960 and a.kind='bank' and a.pos_method=p.method`,[id]);
     assert.equal(n,1);
     const line=await one('select id from sale_lines where sale_id=$1',[sale.sale_id]);
     const refund=(method,qty=1,k=uuid())=>rows("select return_sale($1,$2,$3,$4,null,'Devolução de teste',$5)",[

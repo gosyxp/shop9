@@ -134,16 +134,35 @@ begin
   return new;
 end; $$;
 
+-- Keep the cash and manual default rules established in migration 060.
+-- Never use the name of a user-created account to route a payment.
+alter table public.financial_accounts add column pos_method text
+  check(pos_method is null or (pos_method in ('pix','credit_card','debit_card','voucher') and not pos_default));
+create unique index financial_accounts_active_method on public.financial_accounts(company_id,branch_id,pos_method)
+  where active and pos_method is not null;
+
 create or replace function public.default_financial_account(p_company_id uuid,p_branch_id uuid,p_kind text)
 returns uuid language plpgsql security definer set search_path='' as $$
-declare v_id uuid;v_name text; v_kind text;
+declare
+  v_id uuid;v_name text;v_kind text;v_suffix int:=0;
+  v_method text:=case when p_kind in ('pix','credit_card','debit_card','voucher') then p_kind end;
 begin
-  v_name:=case p_kind when 'cash' then 'Dinheiro' when 'pix' then 'Pix · demonstração'
+  v_name:=case p_kind when 'cash' then 'Dinheiro' when 'voucher' then 'Vales de troca' when 'pix' then 'Pix · demonstração'
     when 'credit_card' then 'TEF crédito · demonstração' when 'debit_card' then 'TEF débito · demonstração' else 'Recebimentos manuais' end;
   v_kind:=case when p_kind='cash' then 'cash' when p_kind in ('pix','credit_card','debit_card') then 'bank' else 'other' end;
-  insert into public.financial_accounts(company_id,branch_id,name,kind) values(p_company_id,p_branch_id,v_name,v_kind)
-    on conflict(company_id,branch_id,name) do nothing;
-  select id into v_id from public.financial_accounts where company_id=p_company_id and branch_id=p_branch_id and name=v_name and kind=v_kind and active;
-  if v_id is null then raise exception 'financial account unavailable';end if;
-  return v_id;
+  loop
+    select id into v_id from public.financial_accounts where company_id=p_company_id and branch_id=p_branch_id
+      and kind=v_kind and active and (case when v_method is null then pos_default else pos_method=v_method end);
+    if found then return v_id;end if;
+    if v_suffix=0 then
+      perform pg_advisory_xact_lock(hashtextextended('pos-account:'||p_branch_id::text||':'||coalesce(v_method,v_kind),0));
+    end if;
+    insert into public.financial_accounts(company_id,branch_id,name,kind,pos_default,pos_method)
+      values(p_company_id,p_branch_id,case when v_suffix=0 then v_name when v_suffix=1 then v_name||' (PDV)'
+        else v_name||' (PDV '||v_suffix::text||')' end,v_kind,v_method is null,v_method)
+      on conflict do nothing returning id into v_id;
+    if found then return v_id;end if;
+    v_suffix:=v_suffix+1;
+  end loop;
 end; $$;
+revoke all on function public.default_financial_account(uuid,uuid,text) from public,authenticated;
