@@ -102,6 +102,10 @@ try {
   for(const scope of [base,links[2]])await check(scope+'/stock/pdf','pdf');
   console.log({passed,failures});
   assert.equal(failures.length,0);
+  if(process.argv.includes('--browser')){
+    const {checkDemoBrowser}=await import('./check-demo-browser.mjs');
+    await checkDemoBrowser(origin,links);
+  }
 } finally {
   if(child.exitCode===null)child.kill();
   await exited;

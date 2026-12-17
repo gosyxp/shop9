@@ -80,3 +80,6 @@
 .tr-premium .tr-premium-body button.quote-share-button{display:inline-flex;align-items:center;gap:.45rem;border-radius:.7rem;padding:.68rem .95rem;border:1px solid #acc6e7;background:#f2f7fd;color:#144680;font-size:.9rem;font-weight:650}
 .tr-premium.tr-dark .tr-premium-body button.quote-share-button{background:#193454;color:#c4e4ff;border-color:#435d7d}
 .tr-premium .tr-premium-body button.quote-share-button:hover{filter:brightness(.95)}
+
+@media(max-width:1100px){.tr-premium-top .tr-premium-global-search{min-width:0;flex:1;max-width:25rem;width:auto}.tr-premium-top .tr-premium-top-right{min-width:0}}
+@media(max-width:870px){.tr-premium-top .tr-premium-global-search kbd{display:none}}

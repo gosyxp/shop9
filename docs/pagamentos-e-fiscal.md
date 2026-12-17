@@ -2,7 +2,9 @@
 
 ## O que funciona localmente
 
-O PDV aceita dinheiro e vendas a prazo autorizadas. A tela de devolução oferece dinheiro. A ação de venda e a migração `202612100034_payment_confirmation_gate.sql` bloqueiam Pix, cartões e estornos eletrônicos. Esse bloqueio permanece em todos os modos.
+O PDV de uma loja real aceita dinheiro e vendas a prazo autorizadas. A devolução pode abater o saldo em aberto e o vale-troca fica vinculado à filial. O banco e as ações de venda mantêm bloqueadas as operações eletrônicas reais.
+
+Na [demonstração](operacao-demonstracao.md), a migração 065 permite ensaiar Pix, crédito e débito no PDV. A tentativa grava referência, validade e situação. O caixa exige o mesmo operador, filial, pedido, forma e valor da aprovação. A conclusão vincula o recebimento à venda. O estorno misto registra só uma devolução, mesmo com dois meios de restituição. O marcador de teste é privado da base sintética.
 
 O comando `npm run test:payment` executa um simulador em memória para Pix e cartões de crédito e débito. Ele não lê credenciais nem chama bancos, provedores, TEF ou o banco de dados do ERP. A execução termina sem gerar cobrança, venda, pagamento ou comprovante real.
 
@@ -30,13 +32,15 @@ Nenhuma credencial ou variável de ambiente ativa pagamentos reais nesta versão
 
 ## Entrada de NF-e
 
-No cadastro fiscal, informe o CNPJ ou CPF sintético da filial antes de preparar o XML. O parser local usa PowerShell no Windows. O banco confere a chave, o CNPJ do emitente e o documento de destino no XML e repete a conferência na confirmação. Um fornecedor homônimo com outro CNPJ recebe um cadastro separado. O cadastro antigo permanece preservado.
+No cadastro fiscal, confira o documento da filial. O ambiente de demonstração prepara identificadores sintéticos e exemplos por segmento. O leitor em `src/lib/nfe-parser.ts` usa SAX no navegador ou no servidor e confere o modelo, chave, documento, quantidades e totais. O banco compara o XML original, a identidade do fornecedor e o destinatário com a filial. A entrada é separada da leitura inicial e exige confirmação.
 
 Para uma nota antiga ainda em preparação, reenvie exatamente o mesmo XML na filial correta. A correção de filial só se aplica a preparações legadas sem destinatário verificado, com permissão de estoque nas duas filiais. O sistema registra a alteração e limpa sugestões de produtos da filial anterior. Notas já recebidas permanecem no histórico, sem repetir movimentações.
 
-O recebimento continua bloqueado para duplicatas, rateios pendentes, unidades incompatíveis e totais que não fecham em centavos. A importação e a validação estrutural XSD não atestam autorização da nota.
+O recebimento aceita duplicatas que totalizem a NF-e e distribui os ajustes em centavos, inclusive frete e desconto. Para unidades diferentes é necessário confirmar o fator e a unidade de destino. Valores incompatíveis, itens sem custo, documento de outra filial ou parcelas que não fecham bloqueiam a entrada. O estoque, o custo médio e as parcelas são gravados na mesma transação. A leitura da chave, a validação estrutural e a conferência do XML não comprovam autorização pela Sefaz.
 
 ## Limites fiscais
+
+As simulações de rejeição, autorização, contingência e cancelamento têm histórico separado. O arquivo de exercício usa o identificador `urn:trcontrol:demonstracao:v1`. A autoridade fiscal permanece com a situação `not_submitted`. O comprovante é de treinamento.
 
 Os rascunhos e a numeração disponíveis são sintéticos. O provedor fiscal prevê consulta de distribuição DF-e em homologação, condicionada a autorização explícita e certificado de teste compatível. Os testes locais usam respostas controladas. Não há autorização real de NF-e ou NFC-e, cancelamento oficial, emissão de DANFE ou contingência implementada.
 
