@@ -30,8 +30,8 @@ function download(text:string,name:string){
 function Metric({name,cents}:{name:string;cents:number}) {
   return <div className="hub-metric"><span>{name}</span><strong className={cents<0?'negative':''}>{money(cents)}</strong></div>;
 }
-function Results({report:r,month}:{report:Report;month:string}){
-  const [selected,select]=useState(0),[center,choose]=useState('');
+function Results({report:r,month,today}:{report:Report;month:string;today:string}){
+  const [selected,select]=useState(()=>Math.max(0,r.days.findIndex(d=>d.day===today))),[center,choose]=useState('');
   const net=r.sales-r.returns,gross=net-r.cost;
   const income=r.groups.reduce((sum,g)=>sum+(g.kind==='income'?g.amount:0),0);
   const expenses=r.groups.reduce((sum,g)=>sum+(g.kind==='expense'?g.amount:0),0);
@@ -42,7 +42,10 @@ function Results({report:r,month}:{report:Report;month:string}){
     ['Outras receitas',income],['Despesas operacionais',-expenses],['Resultado operacional',operational,true],
     ['Juros e descontos líquidos',r.interest],['Resultado gerencial',final,true]];
   const cash=r.days.map((d,i)=>({...d,balance:r.days.slice(0,i+1).reduce((s,m)=>s+m.actual+m.incoming-m.outgoing,r.opening)}));
-  const selectedDay=cash[selected],scale=Math.max(1,...cash.map(d=>Math.abs(d.balance)));
+  const selectedDay=cash[selected];
+  const high=Math.max(0,...cash.map(d=>d.balance)),low=Math.min(0,...cash.map(d=>d.balance));
+  const extent=Math.max(1,high-low);
+  const axis=high===low?50:4+(high/extent)*92;
   const groups=r.groups.filter(g=>!center||center===g.center_name);
   const balance=groups.reduce((n,g)=>n+(g.kind==='income'?g.amount:-g.amount),0);
   return <>
@@ -54,7 +57,7 @@ function Results({report:r,month}:{report:Report;month:string}){
       <section className="hub-panel">
         <div className="hub-head"><h2>DRE gerencial · {month.split('-').reverse().join('/')}</h2>
           <ExportCsvButton rows={[[month,'Valor em centavos'],...rows.map(([name,v])=>[name,v])]} filename={`DRE-${month}.csv`}/></div>
-        <table><tbody>{rows.map(([name,cents,bold])=><tr className={bold?'total':''} key={name}><td>{name}</td><td className={cents<0?'negative':bold?'positive':''}>{money(cents)}</td></tr>)}</tbody></table>
+        <table><tbody>{rows.map(([name,cents,bold])=><tr className={bold?'total':''} key={name}><td>{name}</td><td className={cents<0?'negative':bold?'positive':''}>{money(cents||0)}</td></tr>)}</tbody></table>
         {r.missing>0&&<p role="alert" className="hub-note">{r.missing} movimentos sem custo. O lucro é provisório.</p>}
         <p>O custo entra quando a mercadoria sai. As compras para estoque e a baixa dos títulos não entram de novo. Impostos só aparecem quando lançados. Esta visão não substitui a contabilidade.</p>
         <button className="secondary" type="button" onClick={()=>window.print()}>Imprimir resultado</button>
@@ -63,9 +66,22 @@ function Results({report:r,month}:{report:Report;month:string}){
         <div className="hub-head"><h2>Fluxo de caixa diário</h2><ExportCsvButton filename={`Fluxo-${month}.csv`} rows={[
           ['Dia','Realizado (centavos)','A receber','A pagar','Saldo projetado'],...cash.map(d=>[d.day,d.actual,d.incoming,d.outgoing,d.balance])]}/></div>
         <p>Saldo inicial de caixa e bancos <b>{money(r.opening)}</b>. A projeção soma movimentos registrados e títulos em aberto com vencimento no mês.</p>
-        <div className="ledger-chart" aria-label="Saldo previsto por dia">{cash.map((d,i)=>
-          <button type="button" key={d.day} title={`${day(d.day)} · ${money(d.balance)}`} aria-label={`${day(d.day)} · ${money(d.balance)}`}
-            data-loss={d.balance<0} aria-pressed={i===selected} style={{height:Math.max(6,Math.abs(d.balance)/scale*112)}} onClick={()=>select(i)}/>)}</div>
+        <div className="ledger-chart" role="group" aria-label="Saldo previsto por dia">
+          <div aria-hidden="true" className="ledger-zero" style={{top:axis+'%'}}/>
+          {cash.map((d,i)=>{
+            const height=Math.abs(d.balance)/extent*92;
+            return <button type="button" key={d.day} title={`${day(d.day)} · ${money(d.balance)}`} aria-label={`${day(d.day)} · ${money(d.balance)}`}
+              data-loss={d.balance<0} aria-pressed={i===selected} onClick={()=>select(i)}>
+              <span style={{top:(d.balance>0?axis-height:axis)+'%',height:height+'%'}}/>
+            </button>;
+          })}
+        </div>
+        <div className="ledger-range"><small>Dia 1</small><small>Referência de R$ 0,00</small><small>Dia {cash.length}</small></div>
+        <label>Consultar dia do mês
+          <select value={selected} onChange={e=>select(Number(e.target.value))}>
+            {cash.map((d,i)=><option value={i} key={d.day}>{day(d.day)} · {money(d.balance)}</option>)}
+          </select>
+        </label>
         {selectedDay&&<div className="hub-note" aria-live="polite"><strong>{day(selectedDay.day)} · Saldo {money(selectedDay.balance)}</strong><br/>
           Realizado {money(selectedDay.actual)} · A receber {money(selectedDay.incoming)} · A pagar {money(selectedDay.outgoing)}</div>}
         <div className="hub-scroll"><table><thead><tr><th>Dia</th><th>Realizado</th><th>Receber</th><th>Pagar</th><th>Saldo</th></tr></thead>
@@ -241,7 +257,7 @@ function Billing({data:d,run,busy}:Controls){
         {error&&<p role="alert" className="negative">{error}</p>}
         {!!batch.length&&<button disabled={busy||!account} onClick={async()=>{
           if(await run({action:'batch',account,rows:batch.map(s=>({...s,key:key()}))}))setBatch([]);
-        }}>Baixar {batch.length} títulos · {money(batch.reduce((n,s)=>n+Number(s.amount_cents),0))}</button>}
+        }}>Confirmar recebimento de {batch.length} {batch.length===1?'título':'títulos'} · {money(batch.reduce((n,s)=>n+Number(s.amount_cents),0))}</button>}
       </>}
       <details><summary>Últimas cobranças encerradas</summary>{d.slips.filter(s=>s.status!=='issued').slice(0,20).map(s=>
         <div className="hub-entry" key={s.id}><strong>{s.reference}</strong><span>{money(s.amount_cents)} · {s.status==='paid'?'Liquidada':'Cancelada'}</span></div>)}</details>
@@ -268,6 +284,6 @@ export function FinanceHub({data}:{data:HubData}){
       </div>
     </section>}
     {data.tab==='centros'?<Dimensions {...props}/>:data.tab==='comissoes'?<Commissions {...props}/>:
-      data.tab==='banco'?<Statement key={data.accounts[0]?.id} {...props}/>:data.tab==='cobrancas'?<Billing key={data.accounts[0]?.id} {...props}/>:<Results report={data.report} month={data.month}/>}
+      data.tab==='banco'?<Statement key={data.accounts[0]?.id} {...props}/>:data.tab==='cobrancas'?<Billing key={data.accounts[0]?.id} {...props}/>:<Results key={data.month} report={data.report} month={data.month} today={data.today}/>}
   </>;
 }
