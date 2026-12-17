@@ -80,7 +80,7 @@ try {
   const date=new Date().toISOString().slice(0,10);
   const start=date.slice(0,7)+'-01';
   const sections=['','products','products/new','products/import','products/catalog','products/labels','stock','stock/inventory',
-    'stock/movements','stock/transfers','pos','pos/mobile','customers','salespeople','commercial','quotes','orders',
+    'stock/movements','stock/transfers','pos','pos/mobile','pos/mobile/service','pos/mobile/service?tab=sync','customers','salespeople','commercial','quotes','orders',
     'orders/new','orders/channels','finance','finance/control','finance/control?tab=centros','finance/control?tab=comissoes','finance/control?tab=banco','finance/control?tab=cobrancas','purchases','reports','fiscal','fiscal/inbox','fiscal/certificates','fiscal/queue',
     'nfe-imports','identity','stock?alert=stagnant','finance?page=2'];
   for(const section of sections){

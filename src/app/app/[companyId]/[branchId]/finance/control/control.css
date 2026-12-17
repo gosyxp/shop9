@@ -94,3 +94,9 @@
 .tr-control-ledger .tr-store button{display:inline-flex;gap:.5rem;align-items:center;justify-content:center}
 .tr-control-ledger .tr-store .hub-entry input{width:10rem}
 .tr-control-ledger .tr-store .hub-entry input[aria-invalid=true]{border:2px solid var(--bad)}
+
+@media(max-width:700px){
+  .tr-control-ledger .phone-activity{order:1;grid-template-columns:1fr}
+  .tr-control-ledger .phone-activity .hub-metric{flex-direction:row;align-items:center;justify-content:space-between}
+  .tr-control-ledger .phone-activity .hub-metric strong{font-size:1.08rem;text-align:right}
+}

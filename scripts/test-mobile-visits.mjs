@@ -1,0 +1,40 @@
+import {strict as assert} from 'node:assert';
+import {randomUUID} from 'node:crypto';
+import {testDatabase} from './synthetic-db.mjs';
+
+const db=await testDatabase();
+try{
+  const one=async(sql,args=[])=> (await db.query(sql,args)).rows[0];
+  const {co,br,cust}=await one("select b.company_id co,b.id br,c.id cust from branches b join customers c on c.company_id=b.company_id where c.active limit 1");
+  const foreign=(await one('select id from customers where company_id<>$1 limit 1',[co]))?.id??randomUUID();
+  const startKey=randomUUID();
+  const record=async(act,key,reason,client=cust)=>(await one('select record_customer_visit($1,$2,$3,$4,$5,$6) as id',[co,br,act,client,key,reason])).id;
+  const status=async()=>(await one("select mobile_activity($1,$2) s",[co,br])).s;
+  await db.exec('set role authenticated');
+  const initial=await status();
+  assert.deepEqual(initial.visits,[]);
+  for(const name of ['refunds','gross','customers','sold'])assert.ok(Number.isSafeInteger(initial[name]));
+  await assert.rejects(record('start',startKey,'quote',foreign),/unavailable/);
+  await assert.rejects(record('start',startKey,'invalid'),/invalid/);
+  const id=await record('start',startKey,'quote');
+  assert.equal(await record('start',startKey,'quote'),id);
+  await assert.rejects(record('start',startKey,'support'),/mismatch/);
+  await assert.rejects(record('start',randomUUID(),'support'),/another visit/);
+  assert.equal((await status()).visits[0].id,id);
+  await assert.rejects(record('finish',id,'served',foreign),/unavailable/);
+  await assert.rejects(record('finish',id,'invalid'),/invalid/);
+  assert.equal(await record('finish',id,'follow_up'),id);
+  assert.equal(await record('finish',id,'follow_up'),id);
+  await assert.rejects(record('finish',id,'served'),/already closed/);
+  const next=await record('start',randomUUID(),'sale');
+  assert.notEqual(next,id);
+  const s=await status();
+  assert.equal(s.visits[0].id,next);assert.equal(s.visits[1].outcome,'follow_up');
+  assert.equal(s.gross,initial.gross);
+  await assert.rejects(db.query("update customer_visits set purpose='support' where id=$1",[next]),/permission denied/);
+  await one("select set_config('request.jwt.claim.sub',$1,false)",[randomUUID()]);
+  await assert.rejects(status(),/denied/);
+  await assert.rejects(record('finish',next,'served'),/denied/);
+  assert.equal(Number((await one('select count(id) total from customer_visits')).total),0);
+  console.log('Atendimento móvel, escopo, exclusão mútua, reenvio e encerramento verificados.');
+} catch(e){console.error(e.message,e.where,e.detail,e.stack?.slice(-480));process.exitCode=1} finally {await db.close()}

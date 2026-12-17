@@ -31,6 +31,7 @@ O endereço comum abre uma demonstração individual em um navegador sem convite
 | Pix, débito e crédito | Aprovar, recusar, expirar e cancelar. Crédito em até 12 vezes e complemento em dinheiro. O QR Pix contém texto de treino | Implementar o adaptador de pagamento e validar confirmação e estorno com o provedor e TEF. |
 | NF-e e NFC-e de saída | Simular autorização, rejeição, reenvio, cancelamento e contingência. Consultar histórico e baixar documentos fictícios | Certificado, cadastro, assinatura, comunicação oficial, regras fiscais e homologação por UF. |
 | Etiquetas e balança | Prévia e etiqueta em PDF. Leitura EAN-13 de peso com prefixo 20, PLU de cinco dígitos, gramas e dígito verificador | Confirmar formato da balança, corte, escala e leitura na impressora e no leitor reais. |
+| PDV Móvel | Iniciar check-in, abrir cliente no caixa e encerrar como atendido, retorno ou cancelamento. Consultar as pendências do próprio operador e sincronizá-las. | Cada dispositivo tem a própria fila. O check-in registra horário e cliente, sem rastrear localização. |
 | Celular e WhatsApp | Foto salva ou câmera em aparelho compatível, resumo, cópia e envio manual de orçamento, pedido e comprovante | A pessoa escolhe o destinatário e confirma o envio. Não há disparo automático. |
 | Loja virtual | Vitrine com o catálogo da filial, exportação CSV/JSON, importação por referência, frete e expedição | Desenvolver o adaptador da plataforma escolhida com autenticação, pedidos, cancelamentos e sincronização do saldo. |
 | Operação sem internet | No Sites, aguarde **recursos offline disponíveis** antes de testar o modo individual. A sala requer conexão. No servidor local, a rede interna atende os terminais | Ensaio prolongado com dois terminais físicos e a internet externa desligada. |
@@ -60,6 +61,6 @@ Use Node.js 24.10 ou superior. Para uma sessão individual de desenvolvimento, e
 
 ## Entrega para homologação
 
-As migrações de `202612100064` até `202612100075` vêm depois da base 063. Preserve a ordem e valide uma cópia restaurada em ambiente isolado. Os procedimentos de estoque, devolução, comissão, conciliação e expedição verificam escopo e permissões no banco. Não copie o marcador privado `tr_sandbox.isolated` para uma base real. Ele é criado somente na inicialização da demonstração.
+As migrações de `202612100064` até `202612100076` vêm depois da base 063. Preserve a ordem e valide uma cópia restaurada em ambiente isolado. Os procedimentos de estoque, devolução, comissão, conciliação e expedição verificam escopo e permissões no banco. Não copie o marcador privado `tr_sandbox.isolated` para uma base real. Ele é criado somente na inicialização da demonstração.
 
 Os pontos de integração ficam em [pagamentos](../src/lib/payment-provider.ts), [fiscal](../src/lib/fiscal-provider.ts), [arquivos bancários](../src/lib/bank-files.ts) e [pedidos do canal](../src/lib/channel-order.ts). Os testes usam simulações isoladas. Habilitar transações externas requer implementar, revisar e homologar os adaptadores correspondentes.

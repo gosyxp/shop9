@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { syncCashDraft } from '@/app/contingency-actions';
 import { cashDraft, type CashDraft } from '@/lib/cash-draft';
+import { list,queueName,transact } from '@/lib/cash-queue';
 import { formatMoney } from '@/lib/money';
 
 type Props = {
@@ -14,32 +15,9 @@ type Props = {
   onSaved: () => void;
 };
 
-// A successful request is not a durable write until the IndexedDB transaction commits.
-function transact<T>(name: string, mode: IDBTransactionMode, operation: (store: IDBObjectStore) => IDBRequest<T>) {
-  return new Promise<T>((resolve, reject) => {
-    const open = indexedDB.open(name, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore('pending', {keyPath:'requestKey'});
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      try {
-        const tx = db.transaction('pending', mode, {durability:'strict'});
-        const request = operation(tx.objectStore('pending'));
-        tx.oncomplete = () => resolve(request.result);
-        tx.onabort = () => reject(tx.error);
-      } catch (error) { reject(error); }
-      finally { db.close(); }
-    };
-  });
-}
-
-async function list(name: string) {
-  const rows = await transact(name,'readonly',store => store.getAll());
-  return rows.map(row => cashDraft.parse(row)).sort((a,b) => a.savedAt.localeCompare(b.savedAt));
-}
 export function OfflineCashSale(props: Props) {
   const { enabled, training, hold, companyId, branchId, operatorId, eligible, customerId, customerName, surchargeCents, discountCents } = props;
-  const name = [training?'tr-cash-training-v1-'+training:'tr-cash-v1',companyId,branchId,operatorId].join(':');
+  const name=queueName(training,companyId,branchId,operatorId);
   const [pending,setPending] = useState<CashDraft[]>([]);
   const [down,setDown] = useState(false);
   const [busy,setBusy] = useState(false);
