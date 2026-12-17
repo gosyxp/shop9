@@ -10,7 +10,7 @@ type Props = {
   enabled: boolean; eligible: boolean; companyId: string; branchId: string; operatorId: string;
   sessionId: string; requestKey: string; sellerId: string | null; totalCents: number;
   discountCents: number; surchargeCents: number; customerId: string | null; customerName?: string;
-  items: Array<{product_id: string; name: string; quantity: number; unit_price_cents: number; discount_cents: number}>;
+  items: Array<{product_id: string; name: string; unit: string; quantity: number; unit_price_cents: number; discount_cents: number}>;
   onSaved: () => void;
 };
 

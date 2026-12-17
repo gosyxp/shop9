@@ -11,7 +11,7 @@ import { stationBranchId } from '@/lib/station-branch';
 
 export type FormState = { error?: string; message?: string };
 
-const loginSchema = z.object({ email: z.email(), password: z.string().min(1) });
+const loginSchema = z.object({ email: z.string().trim().toLowerCase().pipe(z.email()), password: z.string().min(1) });
 export async function signIn(_state: FormState, form: FormData): Promise<FormState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: 'Informe um e-mail e uma senha válidos.' };
@@ -21,7 +21,7 @@ export async function signIn(_state: FormState, form: FormData): Promise<FormSta
   catch (cause) { return { error: cause instanceof Error && cause.message.includes('HTTPS')
     ? cause.message : 'Servidor ou banco local indisponível. Tente novamente após a recuperação.' }; }
   if (error) return { error: 'E-mail ou senha inválidos.' };
-  redirect('/app');
+  redirect(form.get('destino') === 'pdv' ? '/pdv' : '/app');
 }
 
 const registerSchema = loginSchema.extend({ password: z.string().min(8) });

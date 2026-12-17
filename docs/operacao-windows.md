@@ -20,6 +20,8 @@ $env:TR_CONTROL_PACKAGE = '1'
 $env:TR_CONTROL_BUILD_DIST_DIR = '.next-package'
 npm.cmd run build
 if ($LASTEXITCODE -ne 0) { throw 'Build incompleto' }
+npm.cmd run test:http
+if ($LASTEXITCODE -ne 0) { throw 'Falha no teste HTTP do standalone' }
 Remove-Item Env:TR_CONTROL_PACKAGE, Env:TR_CONTROL_BUILD_DIST_DIR
 ```
 
@@ -43,6 +45,8 @@ O último comando requer NSIS. O empacotador também aceita `-VerifiedRuntimePac
 
 Para montar o Terminal em separado, execute `npm.cmd ci --prefix terminal`, `npm.cmd test --prefix terminal` e `npm.cmd run dist:win --prefix terminal`. Confira os instaladores e a assinatura antes de distribuir. Faça o primeiro ensaio em Windows limpo.
 
+O Terminal usa NSIS e gera instaladores sem publicar artefatos automaticamente. O arquivo `terminal/.npmrc` mantém fora da instalação as dependências exclusivas do plugin Squirrel. Para conferir o conjunto instalado, use `npm.cmd audit --prefix terminal`. Para revisar também os pacotes opcionais para esta distribuição, execute `npm.cmd audit --prefix terminal --include=peer`. Esse segundo comando inclui a versão antiga do `glob` trazida por `electron-winstaller`. Reavalie os avisos e as versões antes de habilitar outro formato de instalador.
+
 ## Instalar e operar
 
 1. Crie um ponto de recuperação da máquina de laboratório e confirme que não existe uma instalação anterior. O instalador recusa pastas de programa e dados existentes. Não exclua uma pasta antiga para contornar esse bloqueio.
@@ -52,6 +56,19 @@ Para montar o Terminal em separado, execute `npm.cmd ci --prefix terminal`, `npm
 5. Teste o acesso de administrador, gerente, operador e visualizador com dados fictícios. Verifique operações permitidas e bloqueadas para empresa, filial e estação. Use perfis comerciais para operar o caixa.
 
 O diretório de dados padrão é `%ProgramData%\TR Design\TR Control\Server`. O segredo de backup é protegido pelo Windows para o usuário que provisionou a instância. Execute a rotina com essa identidade e registre uma alternativa de recuperação testada. O serviço utiliza uma credencial própria. Não copie arquivos de segredos entre contas.
+
+### Recuperação da instalação
+
+- Se a preparação falhar, corrija o erro e escolha **Tentar novamente**. A pasta definitiva aparece somente após criar o administrador, gravar a configuração e parar o PostgreSQL de preparação. Pastas `Server.preparacao-…` podem conter dados e segredos. Mantenha-as protegidas para diagnóstico. Ao cancelar, o instalador tenta remover somente os arquivos originais do pacote. Ele preserva o pacote quando encontra uma instância ou uma preparação possivelmente ativa.
+- Se os dados já estiverem prontos, **Tentar novamente** repete apenas a etapa dos serviços. O desinstalador já está registrado. Se o diálogo foi fechado, abra o Windows PowerShell elevado com a mesma conta da instalação, ajuste o caminho e execute o comando abaixo. Se apenas um serviço estiver registrado, ou se os caminhos divergirem, interrompa a recuperação e confira os registros. Preserve a instância.
+
+```powershell
+$package = 'C:\Program Files\TR Design\TR Control\Server'
+$instance = "$env:ProgramData\TR Design\TR Control\Server"
+& "$package\app\scripts\complete-server-install.ps1" -PackageRoot $package -InstanceRoot $instance
+```
+
+Confirme a saúde dos dois serviços e abra o endereço de login diretamente. Os atalhos são criados quando a etapa final termina pelo instalador.
 
 ## Rede local, contingência e reconexão
 
@@ -87,6 +104,8 @@ $branch = Read-Host 'UUID da filial'
 & $node "$tools\lan-device.mjs" list $registry
 ```
 
+Para substituir a chave de uma estação, execute `& $node "$tools\lan-device.mjs" revoke $registry $station` e repita o cadastro com o mesmo UUID e **outro nome de arquivo** para a chave. Confirme que a antiga parou de funcionar. A gravação aguarda outros cadastros ou revogações por até dez segundos. Se houver uma interrupção e a pasta vazia `devices.json.lock` permanecer, verifique que nenhum comando de cadastro ou revogação está em execução antes de remover apenas essa pasta vazia. Preserve o cadastro e suas cópias.
+
 Ensaios em laboratório com duas máquinas e dados sintéticos
 
 | Situação | Evidência a registrar |
@@ -103,7 +122,7 @@ A reconexão do Terminal não garante vendas sem acesso ao servidor. Ao terminar
 
 Defina responsável, frequência, prazo de retenção e tempo máximo de recuperação antes de iniciar a operação. Mantenha outra cópia protegida fora do servidor. Trate os arquivos como dados confidenciais. O dump inclui o banco. Para recuperar a instalação inteira também será preciso reprovisionar a aplicação, contas e configuração de rede.
 
-O backup abaixo usa o mesmo snapshot PostgreSQL para calcular os indicadores e executar pg_dump. Conserve o par .dump e .json. O status inicial indica restauração pendente.
+O backup abaixo usa o mesmo snapshot PostgreSQL para calcular os indicadores e executar pg_dump. Conserve o par .dump e .json. O status inicial indica restauração pendente. Ao abrir o Server Manager ou atualizar o estado, o painel confere o tamanho e o SHA-256 do último arquivo e compara as métricas registradas na restauração. A leitura de um arquivo grande pode demorar. Se o painel indicar alteração, preserve o par para diagnóstico e verifique outra cópia em uma instância independente.
 
 ```powershell
 $server = 'C:\Program Files\TR Design\TR Control\Server'

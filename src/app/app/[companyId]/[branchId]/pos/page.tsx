@@ -57,14 +57,21 @@ export default async function PosPage({params,searchParams}:{
   let initialCart:CartItem[]=[];
   if(resumeSale){
     const {data,error}=await supabase.from('sale_lines')
-      .select('product_id,product_name,unit,quantity,unit_price_cents,discount_cents')
+      .select('product_id,product_name,unit,quantity,unit_price_cents,discount_cents,products(id,name,unit,active,sku,barcode,sale_price_cents)')
       .eq('company_id',companyId).eq('branch_id',branchId).eq('sale_id',resumeSale.id);
     if(error)throw new Error('Não foi possível carregar a venda suspensa.');
-    initialCart=(data??[]).map(line=>({
-      id:line.product_id,name:line.product_name,sku:null,barcode:null,unit:line.unit,
-      sale_price_cents:Number(line.unit_price_cents),quantity:Number(line.quantity),
-      discount:(Number(line.discount_cents)/100).toFixed(2).replace('.',','),
-    }));
+    initialCart=(data??[]).map(line=>{
+      const product=Array.isArray(line.products)?line.products[0]:line.products;
+      const available=product?.active&&product.unit===line.unit;
+      const price=Number(available?product.sale_price_cents:line.unit_price_cents);
+      return {
+        id:line.product_id,name:product?.name??line.product_name,sku:product?.sku??null,
+        barcode:product?.barcode??null,unit:line.unit,sale_price_cents:price,quantity:Number(line.quantity),
+        previousPrice:price!==Number(line.unit_price_cents)?Number(line.unit_price_cents):undefined,
+        unavailable:!available,
+        discount:(Number(line.discount_cents)/100).toFixed(2).replace('.',','),
+      };
+    });
   }
   if(!resumeSale&&z.uuid().safeParse(product).success){
     const {data,error}=await supabase.from('products').select('id,name,sku,barcode,unit,sale_price_cents')

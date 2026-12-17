@@ -95,6 +95,72 @@ try {
     (select sum(amount_cents)::int from public.sale_payments) as paid`, [product]);
   assert.deepEqual(verification,{sales:1,balance:0,customers:1,paid:100});
   console.log('PostgreSQL nativo: inicialização, perfil local, última unidade disputada por duas conexões, persistência após reinício do banco e pagamento único conferidos.');
+
+  const concurrent = await connect();
+  await identify(concurrent);
+  const createProduct = async (sku, qty) => (await query(reconnected,
+    'select public.create_product_with_opening($1,$2,$3::jsonb,$4) as value',
+    [...args,{name:'Produto '+sku,sku,unit:'UN',sale_price_cents:500,acquisition_cost_cents:200},qty])).value;
+  const article = await createProduct('NATIVE-02',5);
+  const key = randomUUID();
+  const lines = JSON.stringify([{product_id:article,unit:'UN',quantity:1,unit_price_cents:500,discount_cents:0}]);
+  const sync = client => query(client,
+    'select public.sync_cash_draft($1,$2,$3,$4::jsonb,null,500,$5) as id',[...args,session,lines,key]);
+  const [first,second] = await Promise.all([sync(reconnected),sync(concurrent)]);
+  assert.equal(first.id,second.id);
+  assert.deepEqual(await query(reconnected,`select
+    (select count(*)::int from sale_payments where sale_id=$1) as payments,
+    (select sum(quantity)::int from stock_balances where product_id=$2) as balance`,[first.id,article]),
+  {payments:1,balance:4});
+
+  // Two independent checkouts still showing the same approved quote.
+  const customer = (await query(reconnected, 'select id from customers limit 1')).id;
+  const quote = (await query(reconnected,`select public.create_quote_with_delivery(
+    $1,$2,$3,current_date+7,$4::jsonb,0,0,0,'',gen_random_uuid(),null,'','') as id`,
+  [...args,customer,JSON.stringify([{product_id:article,quantity:1,discount_cents:0}])])).id;
+  await query(reconnected,"select public.transition_quote($1,'approved')",[quote]);
+  const stamp = (await query(reconnected,
+    "select public.commercial_document_detail($1,$2,$3,'quote')->>'updated_at' as stamp",[...args,quote])).stamp;
+  const sell = client => query(client,
+    "select public.manage_commercial_document($1,$2,$3,'quote',$4,'sell',$5,null) as id",[...args,quote,stamp,session]);
+  const conversion = await Promise.allSettled([sell(reconnected),sell(concurrent)]);
+  assert.equal(conversion.filter(r=>r.status==='fulfilled').length,1);
+  assert.match(conversion.find(r=>r.status==='rejected').reason.message,/commercial document changed/);
+  assert.deepEqual(await query(reconnected,`select count(*)::int as orders, count(p.id)::int as payments
+    from commercial_documents d left join sale_payments p on p.sale_id=d.sale_id where source_quote_id=$1`,[quote]),
+  {orders:1,payments:1});
+
+  // Hold an uncommitted first balance until the other connection tries to close
+  // the count. Wait for the database lock itself, not an arbitrary delay.
+  const extra = await createProduct('NATIVE-03',0);
+  const count = (await query(reconnected,
+    "select public.open_inventory($1,$2,'Contagem concorrente',false) as id",args)).id;
+  await reconnected.query(`select public.count_inventory_line(count_id,id,expected_quantity,false)
+    from inventory_count_lines where count_id=$1`,[count]);
+  const {location_id} = await query(reconnected,'select location_id from stock_balances where product_id=$1',[article]);
+  await concurrent.query("set lock_timeout='10s'");
+  await reconnected.query('begin');
+  try {
+    await reconnected.query(`select public.record_stock_movement($1,$2,$3,$4,'adjustment_in',
+      3,null,'Movimento concorrente',null,gen_random_uuid())`,[...args,location_id,extra]);
+    const closing = concurrent.query('select public.approve_inventory($1)',[count]).then(()=>null,error=>error);
+    const deadline = Date.now()+5000;
+    let waiting = false;
+    while (!waiting && Date.now()<deadline) {
+      waiting = (await query(reconnected,
+        'select pg_backend_pid()=any(pg_blocking_pids($1)) as blocked',[concurrent.processID])).blocked;
+      if (!waiting) await new Promise(resolve=>setTimeout(resolve,15));
+    }
+    await reconnected.query('commit');
+    const result = await closing;
+    assert.ok(waiting,'A aprovação deveria aguardar a gravação do estoque.');
+    assert.match(result?.message??'',/stock changed during count/);
+    assert.equal((await query(concurrent,'select status from inventory_counts where id=$1',[count])).status,'review');
+  } catch (error) {
+    await reconnected.query('rollback');
+    throw error;
+  }
+  console.log('PostgreSQL nativo: reenvio simultâneo, conversão simultânea e inventário com entrada concorrente conferidos.');
 } catch (error) {
   console.error(String(error.stderr || error.message).replaceAll(admin, '[redigido]').replaceAll(password,'[redigido]').slice(0,900));
   process.exitCode=1;

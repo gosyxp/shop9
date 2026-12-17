@@ -100,6 +100,7 @@ export async function confirmNfeImport(_previous:NfeState,form:FormData):Promise
   }
   const {error}=await supabase.rpc('confirm_nfe_import',{p_import_id:v.import_id,p_mappings:mappings,p_authorize_payable:true});
   if(error)return {error:identityError(error.message)??(error.message.includes('sale price below cost')?'O preço de venda de produto novo deve cobrir o custo.':
+    error.message.includes('inconsistent repeated supplier code')?'Há linhas com o mesmo código do fornecedor. Confira se descrevem o mesmo produto e use o mesmo vínculo ou preço de venda em todas.':
     error.message.includes('components require allocation')?'A nota contém ajustes ou duplicatas que exigem rateio antes do recebimento. Nenhum item foi recebido.':
     error.message.includes('unit conversion required')?'A unidade do XML difere da unidade do produto. Configure a conversão antes do recebimento.':
     error.message.includes('totals require allocation')?'O total da nota ou de um item exige rateio antes de gerar a conta a pagar. Nenhum item foi recebido.':

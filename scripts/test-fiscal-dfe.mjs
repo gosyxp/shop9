@@ -1,9 +1,10 @@
+import { powerShell } from '../src/lib/powershell.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {gzipSync} from 'node:zlib';
 
 const script='scripts/Fiscal-Parse-Dfe-Response.ps1';
-const run=xml=>spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',script],
+const run=xml=>spawnSync(powerShell,['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',script],
  {input:xml,encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:8*1024*1024});
 const ns='http://www.portalfiscal.inf.br/nfe';
 const response=(status,docs='',ult='000000000000001',max='000000000000001')=>

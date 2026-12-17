@@ -19,6 +19,7 @@ const saleSchema=scope.extend({
 });
 const itemSchema=z.array(z.object({
   product_id:z.uuid(),quantity:z.number().positive().max(999999),
+  unit_price_cents:z.int().nonnegative(),unit:z.string().min(1).max(40),
   discount_cents:z.number().int().nonnegative().safe(),
 })).min(1).max(100);
 const paymentSchema=z.array(z.object({
@@ -54,12 +55,20 @@ export async function saveSale(_previous:PosState,form:FormData):Promise<PosStat
   });
   if(error){
     if(error.message.includes('insufficient stock'))return {error:'Estoque insuficiente para concluir a venda.'};
+    if(error.message.includes('product price changed')||error.message.includes('product unit changed'))return {error:'O preço ou a unidade mudou. Confira o carrinho e atualize os produtos antes de finalizar.'};
+    if(error.message.includes('product unavailable'))return {error:'Há um produto indisponível. Remova-o antes de finalizar.'};
+    if(error.message.includes('sale customer mismatch')||error.message.includes('customer cannot change'))
+      return {error:'Mantenha o cliente da venda suspensa ou inicie outra venda.'};
+    if(error.message.includes('customer unavailable'))return {error:'O cadastro do cliente está indisponível. Confira a situação do cliente.'};
+    if(error.message.includes('suspended sale unavailable'))return {error:'Esta venda já foi concluída ou não está mais disponível.'};
     if(error.message.includes('payments do not match'))return {error:'Os pagamentos não somam o total da venda.'};
     if(error.message.includes('cash session unavailable'))return {error:'Abra um caixa autorizado antes de vender.'};
     if(error.message.includes('seller unavailable'))return {error:'Vendedor indisponível nesta filial.'};
     if(error.message.includes('seller mismatch'))return {error:'A venda suspensa pertence a outro vendedor.'};
     if(error.message.includes('idempotency key reused'))return {error:'Esta tentativa de venda já foi utilizada. Atualize a página.'};
     if(error.message.includes('credit limit exceeded'))return {error:'Limite de crédito do cliente insuficiente.'};
+    if(error.message.includes('approved discount cart changed'))
+      return {error:'Os itens, preços ou ajustes mudaram após a aprovação. Confira os valores e peça a um gerente para concluir a venda ou aprovar um novo carrinho.'};
     if(error.message.includes('manager discount approval required'))return {error:'Desconto especial exige aprovação gerencial. Suspenda a venda e solicite aprovação.'};
     return {error:'Não foi possível registrar a venda. Confira os dados e tente novamente.'};
   }

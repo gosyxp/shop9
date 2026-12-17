@@ -1,8 +1,9 @@
+import { powerShell } from '../src/lib/powershell.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 
 const script='scripts/Fiscal-Validate-Xml.ps1';
-const run=request=>spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',script,'-Action','Validate'],
+const run=request=>spawnSync(powerShell,['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',script,'-Action','Validate'],
   {input:JSON.stringify(request),encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:2*1024*1024});
 const event=`<detEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><descEvento>Aceite de crédito na apuração por emissão de nota de débito</descEvento><cOrgaoAutor>29</cOrgaoAutor><tpAutor>2</tpAutor><verAplic>TRControl</verAplic><indAceitacao>1</indAceitacao></detEvento>`;
 const good=run({kind:'EventDetail',event_code:'211134',xml:event});

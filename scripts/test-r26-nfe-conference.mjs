@@ -1,3 +1,4 @@
+import { powerShell } from '../src/lib/powershell.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +19,7 @@ ${duplicate?'<cobr><dup><nDup>001</nDup><dVenc>2027-01-15</dVenc><vDup>1.10</vDu
 </infNFe></NFe></nfeProc>`;
 }
 function parse(input){
-  const result=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',parser],{input,encoding:'utf8',windowsHide:true});
+  const result=spawnSync(powerShell,['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',parser],{input,encoding:'utf8',windowsHide:true});
   if(result.status!==0)throw new Error(result.stderr.trim());
   return JSON.parse(result.stdout);
 }

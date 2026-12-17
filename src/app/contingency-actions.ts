@@ -16,6 +16,7 @@ export async function syncCashDraft(input: unknown) {
   const { data, error } = await supabase.rpc('sync_cash_draft', cashDraftArgs(draft));
   if (error || !data) {
     const reason = error?.message ?? '';
+    if (reason.includes('unit changed')) return { error: 'Unidade alterada. Confira a venda com a gerência.' };
     if (reason.includes('price changed')) return { error: 'Preço alterado. Confira a venda com a gerência.' };
     if (reason.includes('insufficient stock')) return { error: 'Estoque insuficiente. Solicite conferência.' };
     if (reason.includes('cash session')) return { error: 'Caixa indisponível. Solicite conferência.' };

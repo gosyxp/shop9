@@ -88,12 +88,12 @@ New-Item -ItemType Directory -Path (Join-Path $app 'supabase') -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $repo 'supabase\migrations') -Destination (Join-Path $app 'supabase\migrations') -Recurse -Force
 New-Item -ItemType Directory -Path (Join-Path $app 'scripts'), (Join-Path $app 'docs') -Force | Out-Null
 foreach ($name in @('init-local-db.mjs','local-admin.mjs','local-staff.mjs','setup-native-homolog.ps1',
-                   'backup-native.ps1','verify-native-backup.ps1','server-native.ps1',
+                   'backup-native.ps1','backup-status.ps1','verify-native-backup.ps1','server-native.ps1',
                    'backup-snapshot.mjs','backup-metrics.sql','remove-server-files.ps1',
                    'server-manager.ps1','verify-server-package.ps1',
                    'service-host.ps1','service-windows.ps1',
                    'homolog-service-windows.ps1',
-                   'setup-server-first-run.ps1',
+                   'setup-server-first-run.ps1','publish-instance.ps1','complete-server-install.ps1',
                    'network-probe.mjs','offline-firewall-probe.ps1',
                    'lan-gateway.mjs','lan-device.mjs','lan-supervisor.mjs',
                    'Parse-NFe-Xml.ps1','Fiscal-Parse-Dfe-Response.ps1',

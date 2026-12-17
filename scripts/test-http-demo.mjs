@@ -2,24 +2,39 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { prepareDemoApp } from './prepare-demo-app.mjs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const root=resolve(import.meta.dirname,'..');
-const sandbox=join(root,'.local-demo');
-await mkdir(sandbox,{recursive:true});
-const folder=await mkdtemp(join(sandbox,'http-test-'));
+const distDir=process.env.TR_CONTROL_BUILD_DIST_DIR || '.next';
+const packaged=distDir==='.next-package' || process.env.TR_CONTROL_PACKAGE==='1';
+const folder=await mkdtemp(join(tmpdir(),'tr-control-http-'));
+const cwd=packaged?join(folder,'app'):root;
+if(packaged){
+  try {
+    const demo=await prepareDemoApp(root,distDir);
+    await mkdir(cwd);
+    await demo.copyTo(cwd);
+    console.log('Standalone isolado',demo.buildId,'com',demo.migrations.length,'migrações.');
+  } catch(error) {
+    await rm(folder,{recursive:true,force:true});
+    throw error;
+  }
+}
 const probe=createServer().listen(0,'127.0.0.1');
 await once(probe,'listening');
 const {port}=probe.address();
 await new Promise(ok=>probe.close(ok));
 const origin='http://127.0.0.1:'+port;
-const child=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{
-  cwd:root,windowsHide:true,stdio:'inherit',env:{...process.env,NEXT_TELEMETRY_DISABLED:'1',
+const args=packaged?['server.js']:['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)];
+const child=spawn(process.execPath,args,{
+  cwd,windowsHide:true,stdio:'inherit',env:{...process.env,NEXT_TELEMETRY_DISABLED:'1',PORT:String(port),NODE_PATH:'',
     HOSTNAME:'127.0.0.1',TR_CONTROL_MODE:'',TR_CONTROL_DEMO_PORTABLE:'1',TR_CONTROL_DEMO_DATA_DIR:join(folder,'pg'),
     NEXT_PUBLIC_SUPABASE_URL:'',NEXT_PUBLIC_SUPABASE_ANON_KEY:'',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'',
-    TR_CONTROL_LOCAL_DATABASE_URL:'',TR_CONTROL_PACKAGE:'',TR_CONTROL_BUILD_DIST_DIR:process.env.TR_CONTROL_BUILD_DIST_DIR || '.next'}});
+    TR_CONTROL_LOCAL_DATABASE_URL:'',TR_CONTROL_PACKAGE:'',TR_CONTROL_BUILD_DIST_DIR:distDir}});
 const exited=once(child,'exit');
 let passed=0;
 const failures=[];
@@ -48,7 +63,16 @@ try {
     try {const response=await fetch(origin+'/login');await response.text();break;}
     catch {await delay(400);}
   }
-  assert.match(await check('/login'),/Explorar demonstra/);
+  const login=await check('/login');
+  assert.match(login,/Explorar demonstra/);
+  if(packaged){
+    const css=login.match(/href="(\/_next\/static\/[^"]+\.css[^"]*)"/);
+    assert.ok(css,'Faltam as folhas de estilo no HTML de login.');
+    const asset=await fetch(origin+css[1]);
+    assert.equal(asset.status,200);
+    assert.match(asset.headers.get('content-type'),/text\/css/);
+    assert.ok((await asset.text()).length>0);
+  }
   const companies=await check('/app/companies');
   const links=[...new Set([...companies.matchAll(/href="(\/app\/[\da-f-]{36}\/[\da-f-]{36})"/g)].map(m=>m[1]))];
   assert.ok(links.length>=3,'Faltam filiais da demonstração');
@@ -81,4 +105,5 @@ try {
 } finally {
   if(child.exitCode===null)child.kill();
   await exited;
+  await rm(folder,{recursive:true,force:true,maxRetries:3,retryDelay:250});
 }

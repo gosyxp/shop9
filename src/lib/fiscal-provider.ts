@@ -1,5 +1,6 @@
 import { request as httpsRequest } from 'node:https';
 import { spawn } from 'node:child_process';
+import { powerShell } from './powershell.mjs';
 import path from 'node:path';
 
 export type FiscalEnvironment='synthetic'|'homologation'|'production';
@@ -64,14 +65,17 @@ export function parseDfeResponse(xml:string):Promise<FiscalDfeResult>{
  if(Buffer.byteLength(xml,'utf8')>2000000)throw new Error('Resposta DF-e excede 2 MB para processamento.');
  const script=path.join(process.cwd(),'scripts','Fiscal-Parse-Dfe-Response.ps1');
  return new Promise((resolve,reject)=>{
-  const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',script],
+  const child=spawn(powerShell,['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',script],
    {windowsHide:true,stdio:['pipe','pipe','pipe']});
   let stdout='',stderr='';
   const timer=setTimeout(()=>child.kill(),15000);
   child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
   child.stdout.on('data',(value:string)=>{stdout+=value;if(stdout.length>8*1024*1024)child.kill();});
   child.stderr.on('data',(value:string)=>{stderr+=value;if(stderr.length>8192)child.kill();});
-  child.on('error',error=>{clearTimeout(timer);reject(error);});
+  child.on('error',(error:NodeJS.ErrnoException)=>{
+    clearTimeout(timer);
+    reject(error.code === 'ENOENT' ? new Error('PowerShell indisponível para processar o XML.') : error);
+  });
   child.on('close',code=>{clearTimeout(timer);if(code!==0)return reject(new Error(stderr.trim()||'Resposta DF-e inválida.'));
    try{const result=JSON.parse(stdout) as FiscalDfeResult;
     if(!/^\d{3}$/.test(result.status)||!Array.isArray(result.documents)||result.source!=='controlled_response')

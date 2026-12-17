@@ -1,10 +1,26 @@
 [CmdletBinding(SupportsShouldProcess)]
-param([Parameter(Mandatory = $true)][string]$PackageRoot)
+param(
+  [Parameter(Mandatory = $true)][string]$PackageRoot,
+  [string]$AbortedDataRoot
+)
 
 $ErrorActionPreference = 'Stop'
 $root = (Get-Item -LiteralPath $PackageRoot -Force).FullName.TrimEnd('\')
 if ($root.Length -lt 4 -or $PSScriptRoot -ne (Join-Path $root 'app\scripts')) {
   throw 'A remocao so pode ser executada pelo pacote instalado em sua propria pasta.'
+}
+if ($AbortedDataRoot) {
+  if (Test-Path -LiteralPath $AbortedDataRoot) { throw 'Dados existentes. Pacote preservado.' }
+  $parent = Split-Path $AbortedDataRoot -Parent
+  $prefix = (Split-Path $AbortedDataRoot -Leaf) + '.preparacao-'
+  if (Test-Path -LiteralPath $parent) {
+    foreach ($stage in (Get-ChildItem -LiteralPath $parent -Directory -Force)) {
+      if ($stage.Name.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -and
+          ($stage.LinkType -or (Test-Path -LiteralPath (Join-Path $stage.FullName 'data\postmaster.pid')))) {
+        throw 'Preparacao em uso. Pacote preservado.'
+      }
+    }
+  }
 }
 $list = Join-Path $root 'package-files.sha256.json'
 $records = (Get-Content -LiteralPath $list -Raw -Encoding UTF8 | ConvertFrom-Json)
@@ -21,7 +37,7 @@ $files = foreach ($record in $records) {
     throw "Registro invalido no manifesto: $name"
   }
   $path = [IO.Path]::GetFullPath((Join-Path $root $name))
-  if (-not $path.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) { throw 'Caminho externo.' }
+  if (-not $path.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Caminho externo.' }
   $dir = Split-Path $path -Parent
   while (-not $directories.ContainsKey($dir)) {
     if ((Test-Path -LiteralPath $dir) -and (Get-Item -LiteralPath $dir -Force).LinkType) {
