@@ -33,6 +33,8 @@ foreach ($required in @('package-manifest.json','runtime/node.exe','postgres/bin
                         'postgres/bin/pg_dump.exe','postgres/bin/pg_restore.exe','service/TRControlApp.exe',
                         'app/server.js','app/node_modules/pg/package.json','app/scripts/init-local-db.mjs',
                         'app/scripts/local-admin.mjs','app/scripts/local-staff.mjs','app/node_modules/zod/package.json',
+                        'app/scripts/setup-server-first-run.ps1','app/scripts/publish-instance.ps1',
+                        'app/scripts/complete-server-install.ps1','app/scripts/service-windows.ps1',
                         'app/scripts/server-manager.ps1','app/scripts/backup-native.ps1','app/scripts/backup-status.ps1',
                         'app/scripts/backup-snapshot.mjs','app/scripts/backup-metrics.sql',
                         'app/scripts/verify-native-backup.ps1','app/scripts/remove-server-files.ps1',

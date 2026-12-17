@@ -8,7 +8,7 @@
 
 $ErrorActionPreference = 'Stop'
 $package = (Resolve-Path -LiteralPath $PackageRoot).Path
-$root = [System.IO.Path]::GetFullPath($DataRoot)
+$root = [System.IO.Path]::GetFullPath($DataRoot).TrimEnd('\')
 if (([System.IO.Path]::GetPathRoot($DataRoot)).Length -lt 3 -or (Test-Path -LiteralPath $root)) {
   throw 'Escolha um diretório absoluto novo para os dados. Instalação existente preservada.'
 }
@@ -71,14 +71,19 @@ function Save-Secret([string]$value,[string]$name) {
     Set-Content -LiteralPath (Join-Path $secretDir "$name.dpapi") -NoNewline
 }
 
-$logDir = Join-Path $root 'logs'
-$secretDir = Join-Path $root 'secrets'
+# Prepare a new sibling and keep the final name free until the database is ready.
+$stage = "$root.preparacao-" + [guid]::NewGuid().ToString('N')
+$dataDir = Join-Path $stage 'data'
+$logDir = Join-Path $stage 'logs'
+$secretDir = Join-Path $stage 'secrets'
 $tempPassword = Join-Path $secretDir 'initdb-password.tmp'
 $postgresPassword = New-RandomHex 32
 $runtimePassword = New-RandomHex 32
 $started = $false
 $configured = $false
-New-Item -ItemType Directory -Path $root,$logDir,$secretDir -Force | Out-Null
+[IO.Directory]::CreateDirectory((Split-Path $root -Parent)) | Out-Null
+New-Item -ItemType Directory -Path $stage,$logDir,$secretDir | Out-Null
+Write-Host "Preparação isolada em $stage"
 try {
   Save-Secret $postgresPassword 'postgres'
   Save-Secret $runtimePassword 'runtime'
@@ -105,28 +110,20 @@ try {
   [pscustomobject]@{
     PgBin=$bin; TestRoot=$root; Port=$PgPort; Database='tr_control'; User=$email
     HttpPort=$HttpPort; BackupDir=$backupDir
-  } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'instance.json') -Encoding UTF8
+  } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'instance.json') -Encoding UTF8
   $configured = $true
 } finally {
   Remove-Item Env:PGHOST,Env:PGPORT,Env:PGUSER,Env:PGPASSWORD,Env:TR_CONTROL_LOCAL_ADMIN_DATABASE_URL,Env:TR_CONTROL_LOCAL_RUNTIME_PASSWORD,Env:TR_CONTROL_LOCAL_ADMIN_PASSWORD -ErrorAction SilentlyContinue
   if (Test-Path -LiteralPath $tempPassword) { Remove-Item -LiteralPath $tempPassword -Force }
-  if ($started) { & (Join-Path $bin 'pg_ctl.exe') -D $dataDir -m fast -w stop | Out-Null }
+  if ($started) {
+    & (Join-Path $bin 'pg_ctl.exe') -D $dataDir -m fast -w stop | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao parar a preparação. Confira o PostgreSQL em $stage." }
+  }
   $adminPassword = $null
   $postgresPassword = $null
   $runtimePassword = $null
 }
 if (-not $configured) { throw 'Configuração não concluída.' }
+& (Join-Path $PSScriptRoot 'publish-instance.ps1') -Stage $stage -DataRoot $root
 if ($ProvisionOnly) { Write-Output "Provisionamento local concluído: $root"; return }
-$serviceScript = Join-Path $app 'scripts\service-windows.ps1'
-& $serviceScript -Action install -InstanceRoot $root -PackageRoot $package -HttpPort $HttpPort
-& $serviceScript -Action start -InstanceRoot $root -PackageRoot $package -HttpPort $HttpPort
-$health = $null
-for ($attempt = 0; $attempt -lt 30; $attempt++) {
-  try {
-    $health = Invoke-RestMethod -Uri "http://127.0.0.1:$HttpPort/api/local/status" -TimeoutSec 2
-    if ($health.server -eq 'available' -and $health.database -eq 'available') { break }
-  } catch { }
-  Start-Sleep -Seconds 1
-}
-if ($health.server -ne 'available' -or $health.database -ne 'available') { throw 'Serviços não ficaram saudáveis.' }
-Write-Output "TR Control Server instalado em http://127.0.0.1:$HttpPort/login"
+& (Join-Path $PSScriptRoot 'complete-server-install.ps1') -InstanceRoot $root -PackageRoot $package

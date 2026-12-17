@@ -9,7 +9,12 @@ $verify = Join-Path $PSScriptRoot 'verify-server-package.ps1'
 $installer = Get-Content -LiteralPath (Join-Path $repo 'installer\server-alpha.nsi') -Raw -Encoding UTF8
 if ($installer -match '(?im)^\s*RMDir\s+/r' -or $installer -notmatch 'remove-server-files.ps1') { throw 'Unsafe installer cleanup.' }
 
-foreach ($name in @('server-manager.ps1','setup-server-first-run.ps1','backup-native.ps1','backup-status.ps1','verify-native-backup.ps1',
+if ($installer -notmatch 'IDRETRY provision' -or $installer -notmatch 'IDRETRY start_services' -or
+    $installer.IndexOf('WriteUninstaller') -ge $installer.IndexOf('complete-server-install.ps1')) {
+  throw 'Installer must support retry before and after provisioning.'
+}
+foreach ($name in @('publish-instance.ps1','complete-server-install.ps1','service-windows.ps1',
+                     'server-manager.ps1','setup-server-first-run.ps1','backup-native.ps1','backup-status.ps1','verify-native-backup.ps1',
                      'remove-server-files.ps1','verify-server-package.ps1','package-server-windows.ps1')) {
   $tokens = $null
   $errors = $null
@@ -31,6 +36,8 @@ $names = @('package-manifest.json','runtime/node.exe','postgres/bin/postgres.exe
            'postgres/bin/pg_dump.exe','postgres/bin/pg_restore.exe','service/TRControlApp.exe',
            'app/server.js','app/node_modules/pg/package.json','app/scripts/init-local-db.mjs',
            'app/scripts/local-admin.mjs','app/scripts/local-staff.mjs','app/node_modules/zod/package.json',
+           'app/scripts/setup-server-first-run.ps1','app/scripts/publish-instance.ps1',
+           'app/scripts/complete-server-install.ps1','app/scripts/service-windows.ps1',
            'app/scripts/server-manager.ps1','app/scripts/backup-native.ps1','app/scripts/backup-status.ps1',
            'app/scripts/backup-snapshot.mjs','app/scripts/backup-metrics.sql','app/scripts/verify-native-backup.ps1',
            'app/scripts/Fiscal-Validate-Xml.ps1','app/assets/fiscal-schemas/010i-v1.02/PL_010i_v1.02.zip',
@@ -59,7 +66,51 @@ $bad | ConvertTo-Json | Set-Content -LiteralPath $list -Encoding UTF8
 Assert-Rejected { & $remove -PackageRoot $root } 'invalido'
 if (-not [IO.File]::Exists($owned)) { throw 'Cleanup started before validation.' }
 $records | ConvertTo-Json | Set-Content -LiteralPath $list -Encoding UTF8
-& $remove -PackageRoot $root
+# A failed first run never publishes an incomplete instance or overwrites an existing one.
+$publish = Join-Path $PSScriptRoot 'publish-instance.ps1'
+$instance = Join-Path $base ('instance-test-' + [guid]::NewGuid().ToString('N'))
+$stage = "$instance.preparacao-" + [guid]::NewGuid().ToString('N')
+New-Item -ItemType Directory -Path $stage,(Join-Path $stage 'data'),(Join-Path $stage 'secrets') | Out-Null
+Assert-Rejected { & $publish $stage $instance } 'incompleta'
+if (Test-Path -LiteralPath $instance) { throw 'Incomplete instance was published.' }
+$pidFile = Join-Path $stage 'data\postmaster.pid'
+[IO.File]::WriteAllText($pidFile, 'fake')
+Assert-Rejected { & $publish $stage $instance } 'parado'
+Assert-Rejected { & $remove -PackageRoot $root -AbortedDataRoot $instance } 'em uso'
+[IO.File]::Delete($pidFile)
+foreach ($file in @('data\PG_VERSION','secrets\runtime.dpapi','secrets\postgres.dpapi')) {
+  [IO.File]::WriteAllText((Join-Path $stage $file), 'fixture')
+}
+@{TestRoot=$instance;PgBin=(Join-Path $root 'postgres\bin');HttpPort=3107} |
+  ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'instance.json') -Encoding UTF8
+& $publish $stage $instance
+if ((Test-Path -LiteralPath $stage) -or -not (Test-Path -LiteralPath (Join-Path $instance 'data\PG_VERSION'))) {
+  throw 'Instance was not published.'
+}
+New-Item -ItemType Directory -Path $stage | Out-Null
+Assert-Rejected { & $publish $stage $instance } 'existente'
+Assert-Rejected { & $remove -PackageRoot $root -AbortedDataRoot $instance } 'existentes'
+if (-not [IO.File]::Exists($owned)) { throw 'Removed files while the package was needed.' }
+
+# Run the real retry logic with a fake service controller and no network access.
+& {
+  $mock = Join-Path $instance 'mock'
+  New-Item -ItemType Directory -Path $mock | Out-Null
+  $complete = Join-Path $mock 'complete-server-install.ps1'
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'complete-server-install.ps1') -Destination $complete
+  [IO.File]::WriteAllText((Join-Path $mock 'service-windows.ps1'), 'param($Action,$InstanceRoot,$PackageRoot,$HttpPort) $actions.Add($Action)')
+  $actions = [Collections.Generic.List[string]]::new()
+  function Get-Service([string]$Name) { if ($registered -contains $Name) { return @{Status='Running'} } }
+  function Invoke-RestMethod { return @{server='available';database='available'} }
+  $registered = @()
+  & $complete -InstanceRoot $instance -PackageRoot $root | Out-Null
+  $registered = @('TRControlPostgres')
+  Assert-Rejected { & $complete -InstanceRoot $instance -PackageRoot $root } 'parcial'
+  $registered += 'TRControlApp'
+  & $complete -InstanceRoot $instance -PackageRoot $root | Out-Null
+  if (($actions -join ',') -ne 'install,start,start') { throw 'Retry attempted to reinstall existing services.' }
+}
+& $remove -PackageRoot $root -AbortedDataRoot ($instance + '-unused')
 if ([IO.File]::Exists($owned) -or [IO.File]::ReadAllText($modified) -ne 'altered' -or
     [IO.File]::ReadAllText($foreign) -ne 'personal') { throw 'Selective cleanup failed.' }
 
@@ -91,4 +142,4 @@ if ((& $status $manifest) -notlike '*pendente*') { throw 'Invalid metrics were a
 $record.archive = '../tr-control-test.dump'
 $record | ConvertTo-Json | Set-Content -LiteralPath $manifest -Encoding UTF8
 Assert-Rejected { & $status $manifest } 'Manifesto'
-Write-Output "PowerShell $($PSVersionTable.PSVersion): package integrity, selective cleanup, backup status and restore guards OK. Synthetic files in $root."
+Write-Output "PowerShell $($PSVersionTable.PSVersion): package integrity, installation retry, selective cleanup, backup status and restore guards OK. Synthetic files in $root."

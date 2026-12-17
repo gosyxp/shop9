@@ -93,7 +93,7 @@ foreach ($name in @('init-local-db.mjs','local-admin.mjs','local-staff.mjs','set
                    'server-manager.ps1','verify-server-package.ps1',
                    'service-host.ps1','service-windows.ps1',
                    'homolog-service-windows.ps1',
-                   'setup-server-first-run.ps1',
+                   'setup-server-first-run.ps1','publish-instance.ps1','complete-server-install.ps1',
                    'network-probe.mjs','offline-firewall-probe.ps1',
                    'lan-gateway.mjs','lan-device.mjs','lan-supervisor.mjs',
                    'Parse-NFe-Xml.ps1','Fiscal-Parse-Dfe-Response.ps1',

@@ -53,6 +53,19 @@ Para montar o Terminal em separado, execute `npm.cmd ci --prefix terminal`, `npm
 
 O diretório de dados padrão é `%ProgramData%\TR Design\TR Control\Server`. O segredo de backup é protegido pelo Windows para o usuário que provisionou a instância. Execute a rotina com essa identidade e registre uma alternativa de recuperação testada. O serviço utiliza uma credencial própria. Não copie arquivos de segredos entre contas.
 
+### Recuperação da instalação
+
+- Se a preparação falhar, corrija o erro e escolha **Tentar novamente**. A pasta definitiva aparece somente após criar o administrador, gravar a configuração e parar o PostgreSQL de preparação. Pastas `Server.preparacao-…` podem conter dados e segredos. Mantenha-as protegidas para diagnóstico. Ao cancelar, o instalador tenta remover somente os arquivos originais do pacote. Ele preserva o pacote quando encontra uma instância ou uma preparação possivelmente ativa.
+- Se os dados já estiverem prontos, **Tentar novamente** repete apenas a etapa dos serviços. O desinstalador já está registrado. Se o diálogo foi fechado, abra o Windows PowerShell elevado com a mesma conta da instalação, ajuste o caminho e execute o comando abaixo. Se apenas um serviço estiver registrado, ou se os caminhos divergirem, interrompa a recuperação e confira os registros. Preserve a instância.
+
+```powershell
+$package = 'C:\Program Files\TR Design\TR Control\Server'
+$instance = "$env:ProgramData\TR Design\TR Control\Server"
+& "$package\app\scripts\complete-server-install.ps1" -PackageRoot $package -InstanceRoot $instance
+```
+
+Confirme a saúde dos dois serviços e abra o endereço de login diretamente. Os atalhos são criados quando a etapa final termina pelo instalador.
+
 ## Rede local, contingência e reconexão
 
 O modo padrão funciona no próprio computador. Para homologar a LAN, prepare uma instância isolada com um endereço IPv4 privado da máquina, nome resolvível pelos terminais e certificado TLS correspondente. O arquivo `lan.json` fica na raiz da instância. Use UTF-8 sem BOM e adapte os caminhos conforme o exemplo. O certificado e a chave privada devem estar em PEM.

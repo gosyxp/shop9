@@ -96,6 +96,21 @@ function Prepare-ServiceSecret {
   Write-Output 'Segredo runtime de serviço protegido por DPAPI LocalMachine e ACL LocalService.'
 }
 
+# Never act on services registered for another package or data directory.
+if ($Action -in @('start','stop','restart','uninstall')) {
+  $db = Get-CimInstance Win32_Service -Filter "Name='$pgName'" -ErrorAction Stop
+  $web = Get-CimInstance Win32_Service -Filter "Name='$appName'" -ErrorAction Stop
+  $dbCommand = ([string]$db.PathName).Replace('/', '\')
+  $appCommand = ([string]$web.PathName).Replace('/', '\')
+  $expectedPg = [regex]::Escape($pgctl.Replace('/', '\'))
+  $expectedData = [regex]::Escape((Join-Path $root 'data').Replace('/', '\'))
+  $expectedApp = [regex]::Escape($winSw.Replace('/', '\'))
+  if (($db -and ($dbCommand -notmatch ('^"?' + $expectedPg + '"?(\s|$)') -or
+                 $dbCommand -notmatch ('\s-D\s+"?' + $expectedData + '"?(\s|$)'))) -or
+      ($web -and $appCommand -notmatch ('^"?' + $expectedApp + '"?(\s|$)'))) {
+    throw 'Serviço de outra instalação detectado. Operação recusada.'
+  }
+}
 switch ($Action) {
   prepare { Prepare-Xml }
   install {
@@ -157,8 +172,9 @@ switch ($Action) {
   }
   start {
     Assert-Elevated
-    Start-Service -Name $pgName -ErrorAction Stop
-    Invoke-Checked $winSw @('start')
+    if (-not $db -or -not $web) { throw 'Registro de serviços incompleto.' }
+    if ($db.State -ne 'Running') { Start-Service -Name $pgName -ErrorAction Stop }
+    if ($web.State -ne 'Running') { Invoke-Checked $winSw @('start') }
   }
   stop {
     Assert-Elevated
