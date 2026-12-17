@@ -12,19 +12,28 @@ try{
   $settings.MaxCharactersFromEntities=0
   $reader=[System.Xml.XmlReader]::Create([IO.StringReader]::new($xml),$settings)
   try{$doc=[System.Xml.Linq.XDocument]::Load($reader)}finally{$reader.Dispose()}
-  function Child($parent,[string]$name){if($null -eq $parent){return $null};return @($parent.Elements() | Where-Object {$_.Name.LocalName -eq $name})[0]}
+  # Scan only as far as the first matching child. A full pipeline for each field
+  # is expensive on invoices with many lines and tax groups.
+  function Child($parent,[string]$name){
+    if($null -eq $parent){return $null}
+    foreach($element in $parent.Elements()){
+      if($element.Name.LocalName -eq $name){return $element}
+    }
+    return $null
+  }
   function Text($parent,[string]$name){$item=Child $parent $name;if($null -eq $item){return ''};return [string]$item.Value}
-  function Cents($parent,[string]$name){
-    $value=Text $parent $name
+  function ParseCents([string]$value,[string]$name){
     if($value -eq ''){return [int64]0}
     if($value -notmatch '^[0-9]{1,10}(\.[0-9]{1,2})?$'){throw "Valor tributario invalido: $name."}
     return [int64][Math]::Round([decimal]::Parse($value,[Globalization.CultureInfo]::InvariantCulture)*100,0,[MidpointRounding]::AwayFromZero)
   }
+  function Cents($parent,[string]$name){return ParseCents (Text $parent $name) $name}
   function TaxCents($taxRoot,[string]$name){
     if($null -eq $taxRoot){return [int64]0}
-    $matches=@($taxRoot.Descendants() | Where-Object {$_.Name.LocalName -eq $name})
     $sum=[int64]0
-    foreach($match in $matches){$sum+=Cents $match.Parent $name}
+    foreach($element in $taxRoot.Descendants()){
+      if($element.Name.LocalName -eq $name){$sum+=ParseCents $element.Value $name}
+    }
     return $sum
   }
   $root=$doc.Root
@@ -44,8 +53,10 @@ try{
   }
   if($supplierName.Length -lt 2 -or $supplierName.Length -gt 160 -or $supplierTax -notmatch '^[0-9]{14}$')
     {throw 'Fornecedor invalido ou incompleto.'}
+  $details=@(foreach($element in $info.Elements()){if($element.Name.LocalName -eq 'det'){$element}})
+  if($details.Count -lt 1 -or $details.Count -gt 150){throw 'A NF-e deve conter de 1 a 150 itens.'}
   $lines=@()
-  foreach($detail in @($info.Elements() | Where-Object {$_.Name.LocalName -eq 'det'})){
+  foreach($detail in $details){
     $prod=Child $detail 'prod'
     $number=[string]$detail.Attribute('nItem').Value
     $code=Text $prod 'cProd';$name=Text $prod 'xProd';$unit=Text $prod 'uCom'
@@ -68,7 +79,6 @@ try{
     $tax=Child $detail 'imposto'
     $lines+=@{number=[int]$number;supplier_code=$code;name=$name;unit=$unit;barcode= $(if($barcode -eq 'SEM GTIN'){''}else{$barcode});ncm=$ncm;quantity=$quantity;unit_cost_raw=$unitCost;unit_cost_cents=[int64][Math]::Round($cost*100,0,[MidpointRounding]::AwayFromZero);total_cents=[int64][Math]::Round($amount*100,0,[MidpointRounding]::AwayFromZero);icms_cents=(TaxCents (Child $tax 'ICMS') 'vICMS');ipi_cents=(TaxCents (Child $tax 'IPI') 'vIPI');pis_cents=(TaxCents (Child $tax 'PIS') 'vPIS');cofins_cents=(TaxCents (Child $tax 'COFINS') 'vCOFINS')}
   }
-  if($lines.Count -lt 1 -or $lines.Count -gt 150){throw 'A NF-e deve conter de 1 a 150 itens.'}
   $totalText=Text $total 'vNF'
   $productTotalText=Text $total 'vProd'
   if($totalText -notmatch '^[0-9]{1,10}(\.[0-9]{1,2})?$' -or $productTotalText -notmatch '^[0-9]{1,10}(\.[0-9]{1,2})?$'){throw 'Totais da NF-e invalidos.'}
@@ -77,7 +87,9 @@ try{
   if($lineSum -ne $productTotal){throw 'Total dos produtos diverge dos itens da NF-e.'}
   $installments=@();$seen=@{}
   $billing=Child $info 'cobr'
-  if($null -ne $billing){foreach($duplicate in @($billing.Elements() | Where-Object {$_.Name.LocalName -eq 'dup'})){
+  if($null -ne $billing){foreach($duplicate in $billing.Elements()){
+    if($duplicate.Name.LocalName -ne 'dup'){continue}
+    if($installments.Count -ge 120){throw 'NF-e excede 120 duplicatas.'}
     $duplicateNumber=Text $duplicate 'nDup';$due=Text $duplicate 'dVenc';$amount=Cents $duplicate 'vDup'
     if($duplicateNumber.Length -lt 1 -or $duplicateNumber.Length -gt 20 -or $seen.ContainsKey($duplicateNumber) -or
       $due -notmatch '^\d{4}-\d{2}-\d{2}$' -or $amount -le 0){throw 'Duplicata da NF-e invalida.'}
@@ -86,7 +98,6 @@ try{
     $seen[$duplicateNumber]=$true
     $installments+=@{number=$duplicateNumber;due_on=$due;amount_cents=$amount}
   }}
-  if($installments.Count -gt 120){throw 'NF-e excede 120 duplicatas.'}
   $details=@{freight_cents=(Cents $total 'vFrete');insurance_cents=(Cents $total 'vSeg');
     discount_cents=(Cents $total 'vDesc');other_cents=(Cents $total 'vOutro');
     ipi_cents=(Cents $total 'vIPI');st_cents=(Cents $total 'vST');
