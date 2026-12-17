@@ -271,3 +271,13 @@
   .pos-experience .pos-footer details.pos-shortcuts>div{grid-template-columns:1fr}
 }
 @media(max-width:400px){.pos-experience .tr-pos-filter{flex-wrap:wrap}}
+
+.tr-cash-contingency{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.pos-experience .tr-cash-contingency .tr-cash-switch{font-size:.9rem;line-height:1.35;color:#1358a8;padding:.45rem .6rem;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.pos-experience.pos-dark .tr-cash-contingency .tr-cash-switch{color:#a9d7ff}
+.pos-experience .tr-cash-contingency aside{background:#fff6d4;color:#532f07;text-align:left;line-height:1.45}
+.pos-experience .tr-cash-contingency aside :is(p,small,summary,strong){color:#532f07;white-space:normal}
+.pos-experience .tr-cash-contingency aside button{border:1px solid #936a36;background:#fff;color:#532f07;margin:.45rem .3rem 0 0;border-radius:.5rem;font-weight:650;padding:.6rem .7rem;white-space:normal}
+.pos-experience .tr-cash-contingency aside button:disabled{opacity:.55}
+.pos-experience .tr-cash-contingency aside summary{cursor:pointer;font-weight:600}
+.tr-cash-exercise p{font-weight:600;line-height:1.4;font-size:.93rem}

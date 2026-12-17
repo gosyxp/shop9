@@ -37,8 +37,8 @@ const toCents=(value:string):number|null=>{
 };
 const moneyInput=(cents:number)=>(Math.max(0,cents)/100).toFixed(2).replace('.',',');
 
-export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissing,companyName,branchName,segment,commercial=false,operator,terminalLabel,manager,sessions,suspendedSales=[],recentSaleId,customers=[],sellers=[],initialCart=[],resumeId,initialDiscount=0,initialSurcharge=0,initialCustomer='',initialCustomerId='',initialSellerId='',assignedSellerId=null,local=false,demo=false}:{
-  companyId:string;branchId:string;operatorId:string;enabled:boolean;resumeMissing:boolean;companyName:string;branchName:string;segment:string;commercial?:boolean;operator:string;terminalLabel:string;manager:boolean;
+export function SaleTerminal({companyId,branchId,operatorId,enabled,training='',resumeMissing,companyName,branchName,segment,commercial=false,operator,terminalLabel,manager,sessions,suspendedSales=[],recentSaleId,customers=[],sellers=[],initialCart=[],resumeId,initialDiscount=0,initialSurcharge=0,initialCustomer='',initialCustomerId='',initialSellerId='',assignedSellerId=null,local=false,demo=false}:{
+  companyId:string;branchId:string;operatorId:string;enabled:boolean;training?:string;resumeMissing:boolean;companyName:string;branchName:string;segment:string;commercial?:boolean;operator:string;terminalLabel:string;manager:boolean;
   sessions:CashSession[];suspendedSales?:{id:string;total_cents:number;created_at:string}[];recentSaleId?:string;
   customers?:{id:string;name:string}[];sellers?:{id:string;code:string;name:string;active:boolean}[];initialCart?:CartItem[];resumeId?:string;initialDiscount?:number;initialSurcharge?:number;initialCustomer?:string;initialCustomerId?:string;initialSellerId?:string;assignedSellerId?:string|null;local?:boolean;demo?:boolean;
 }){
@@ -62,6 +62,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const [searchError,setSearchError]=useState('');
   const [discount,setDiscount]=useState(moneyInput(initialDiscount));
   const [surcharge,setSurcharge]=useState(moneyInput(initialSurcharge));
+  const [holdCash,setHoldCash]=useState(false);
   const [customer,setCustomer]=useState(initialCustomer);
   const [customerQuery,setCustomerQuery]=useState('');
   const [matches,setMatches]=useState<{id:string;name:string}[]|null>(null);
@@ -301,7 +302,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const tender=authorization?.order===signature?authorization.tender:undefined;
   const usesVoucher=payments.some(p=>p.method==='voucher');
   const canRequest=(!usesVoucher||!!voucher.trim())&&!pendingCode&&unavailable.length===0&&(!adjustments.length||priceConfirmed)&&(!resumeMissing||!!state.saleId)&&!!activeSessionId&&validCart&&!pending&&!!key&&paymentsPayload.every(payment=>payment.amount_cents>0)&&paymentTotal===total&&received>=cashPart&&(!payments.some(payment=>payment.method==='on_account')||!!customerId&&!!dueAt);
-  const completeAllowed=canRequest&&(!electronic||(demo&&tender?.status==='approved'));
+  const completeAllowed=!holdCash&&canRequest&&(!electronic||(demo&&tender?.status==='approved'));
   const selectPayment=(method:Payment['method'])=>{
     setPayments([{method,amount:''}]);authorize(null);setParts(1);setTendered('');
   };
@@ -320,14 +321,14 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     if(shortcutActions.some(name=>name!==action&&shortcuts[name]===key)){setShortcutError(`${key} já está atribuído a outra ação.`);return;}
     const next={...shortcuts,[action]:key};setShortcuts(next);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(next));setShortcutError('');
   };
-  const contingencyEligible=completeAllowed&&!cart.some(i=>i.wholesale)&&!resumeId&&!resumeMissing&&!dueAt&&payments.length===1
+  const contingencyEligible=canRequest&&!cart.some(i=>i.wholesale)&&!resumeId&&!resumeMissing&&!dueAt&&payments.length===1
     &&payments[0].method==='cash'&&lineDiscounts===0&&toCents(discount)===0;
   const referenceMode=appearance==='dark'&&display==='classic';
   const closeMenu=<button type="button" className="tr-pos-menu-close" onClick={event=>{
     const target=event.currentTarget.closest('details');
     if(target){target.open=false;target.querySelector('summary')?.focus()}
   }}>Fechar</button>;
-  const footerActions=<footer className="pos-footer" onKeyDown={event=>{if(event.key===`Escape`){const panel=event.currentTarget.querySelector<HTMLDetailsElement>("details[open]");if(panel){panel.open=false;panel.querySelector("summary")?.focus()}}}}><button type="button" className="pos-footer-complete" onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}} disabled={!completeAllowed}><Check size={24}/>Finalizar venda <kbd>{shortcuts.complete}</kbd></button><button type="button" onClick={newSale}><Plus size={21}/>Nova venda <kbd>{shortcuts.new}</kbd></button><button type="button" onClick={()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);}} disabled={!!electronic||usesVoucher||!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={21}/>Suspender <kbd>{shortcuts.suspend}</kbd></button><details ref={resumeRef}><summary><RotateCcw size={21}/>Recuperar <kbd>{shortcuts.recover}</kbd></summary><div>{suspendedSales.length?suspendedSales.map(sale=><Link href={`${base}/pos?resume=${sale.id}${display==='classic'?'&commercial=1':''}`} key={sale.id}
+  const footerActions=<footer className="pos-footer" onKeyDown={event=>{if(event.key===`Escape`){const panel=event.currentTarget.querySelector<HTMLDetailsElement>("details[open]");if(panel){panel.open=false;panel.querySelector("summary")?.focus()}}}}><button type="button" className="pos-footer-complete" onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}} disabled={!completeAllowed}><Check size={24}/>Finalizar venda <kbd>{shortcuts.complete}</kbd></button><button type="button" onClick={newSale}><Plus size={21}/>Nova venda <kbd>{shortcuts.new}</kbd></button><button type="button" onClick={()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);}} disabled={holdCash||!!electronic||usesVoucher||!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={21}/>Suspender <kbd>{shortcuts.suspend}</kbd></button><details ref={resumeRef}><summary><RotateCcw size={21}/>Recuperar <kbd>{shortcuts.recover}</kbd></summary><div>{suspendedSales.length?suspendedSales.map(sale=><Link href={`${base}/pos?resume=${sale.id}${display==='classic'?'&commercial=1':''}`} key={sale.id}
           onClick={event=>{if(cart.length&&!window.confirm('Descartar o carrinho atual e recuperar a venda?'))event.preventDefault();}}>{new Date(sale.created_at).toLocaleString('pt-BR')} · {formatMoney(sale.total_cents)}</Link>):<p>Nenhuma venda suspensa disponível.</p>}{closeMenu}</div></details><button type="button" onClick={()=>{setPendingCode('');setPriceCheck(true);searchRef.current?.focus();}}><Search size={21}/>Consultar preço <kbd>{shortcuts.price}</kbd></button>{recentSaleId?<Link className="pos-footer-receipt" href={`${base}/pos/sales/${recentSaleId}`}><ReceiptText size={21}/>Imprimir comprovante</Link>:<button type="button" disabled title="Disponível após concluir a venda"><ReceiptText size={21}/>Imprimir comprovante</button>}<details className="pos-shortcuts"><summary>Atalhos</summary><div>{closeMenu}{shortcutActions.map(name=><label key={name}>{shortcutNames[name]}<select value={shortcuts[name]} onChange={event=>updateShortcut(name,event.target.value)}>{allowedShortcuts.map(key=><option key={key} value={key}>{key}</option>)}</select></label>)}<button type="button" onClick={()=>{setShortcuts(defaultShortcuts);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(defaultShortcuts));setShortcutError('');}}>Restaurar padrão</button>{shortcutError&&<p role="alert">{shortcutError}</p>}</div></details></footer>;
   return <section ref={posRef} className={`pos-experience ${appearance==='dark'?'pos-dark':''} ${appearance==='legacy'?'pos-legacy':''} ${display==='touch'?'pos-touch':display==='express'?'pos-express':'pos-classic-quick'} ${customerExpanded?'pos-customer-open':''} ${referenceMode?'pos-ref':''}`}>
     {display==='express'&&<header className="pos-express-topbar">
@@ -428,7 +429,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
           </div>:<div key={item.id} className="pos-cart-row"><span className="pos-code">{item.sku??item.internal_code??item.barcode??'—'}</span><span className="pos-item"><strong>{item.name}{item.wholesale?' · Atacado':''}</strong><small>{item.brand??item.category??item.unit}</small></span><label><small>Qtde</small><input ref={index===0?quantityRef:undefined} aria-label={`Quantidade de ${item.name}`} type="number" min="0.0001" step="0.0001" value={item.quantity} onChange={event=>setQuantity(Number(event.target.value))}/></label><span className="pos-stock">{item.stock===undefined?'—':item.stock} {item.unit}</span><span>{formatMoney(item.sale_price_cents)}</span><label><small>Desc.</small><input aria-label={`Desconto de ${item.name}`} inputMode="decimal" value={item.discount} onChange={event=>setCart(current=>current.map(p=>p.id===item.id?{...p,discount:event.target.value}:p))}/></label><strong>{formatMoney(lineTotals[index])}</strong><button type="button" aria-label={`Remover ${item.name}`} onClick={()=>setCart(current=>current.filter(p=>p.id!==item.id))}><Trash2 size={16}/></button></div>;
         }):<div className="pos-cart-empty"><ShoppingBag size={30}/><strong>A venda começa aqui</strong><p>Digite um código, use o leitor ou selecione um produto.</p></div>}
         <div className="pos-cart-foot"><span><ShoppingBag size={18}/> {cart.length} {cart.length===1?'item':'itens'} · {quantityTotal.toLocaleString('pt-BR',{maximumFractionDigits:4})} unidades</span><div><button type="button" onClick={()=>quantityRef.current?.focus()}>Quantidade · {shortcuts.quantity}</button><button type="button" onClick={()=>discountRef.current?.focus()}>Desconto · {shortcuts.discount}</button><button type="button" onClick={()=>{setPendingCode('');setPriceCheck(true);searchRef.current?.focus();}}>Preço · {shortcuts.price}</button></div></div></div>
-      {referenceMode&&footerActions}</div><div className="pos-right-stack"><form ref={formRef} action={action} className="pos-checkout">
+      {referenceMode&&footerActions}</div><div className="pos-right-stack"><form ref={formRef} action={action} onSubmit={event=>{if(holdCash)event.preventDefault()}} className="pos-checkout">
         <input type="hidden" name="company_id" value={companyId}/><input type="hidden" name="branch_id" value={branchId}/>
         <input type="hidden" name="session_id" value={activeSessionId}/><input type="hidden" name="request_key" value={key}/>
         <input type="hidden" name="customer_id" value={customerId}/>
@@ -454,7 +455,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
           {payments.map((payment,index)=><label key={index} className="pos-amount-input">{paymentNames[payment.method]} na venda (R$)<input ref={index===0?paymentRef:undefined} aria-label={`Valor do pagamento ${index+1}`} value={payment.amount} onChange={event=>setPayments(current=>current.map((p,i)=>i===index?{...p,amount:event.target.value}:p))} placeholder={payments.length===1?moneyInput(total):'0,00'} inputMode="decimal"/></label>)}
           {demo&&electronic&&<>
             <input type="hidden" name="tender_id" value={tender?.id??''}/>
-            <DemoTender method={electronic.method} amount={electronic.amount_cents} ready={canRequest} referenceKey={signature}
+            <DemoTender method={electronic.method} amount={electronic.amount_cents} ready={!holdCash&&canRequest} referenceKey={signature}
               tender={tender} onChange={authorize} installments={parts} setParts={setParts}/>
           </>}
           {cashPart>0&&<label className="pos-amount-input">Dinheiro recebido do cliente (R$)<input ref={tenderedRef} value={tendered} onChange={event=>setTendered(event.target.value)} placeholder={moneyInput(cashPart)} inputMode="decimal" aria-label="Dinheiro recebido do cliente"/></label>}
@@ -466,9 +467,9 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
         </div>
         {cart.length>0&&!validCart&&<p role="alert" className="pos-payment-alert">Confira as quantidades e os descontos. O total deve ser positivo.</p>}
         {state.error&&<p role="alert" className="pos-payment-alert">{state.error}</p>}
-        <div className="pos-checkout-actions" id="pos-finalize"><button ref={suspendRef} name="mode" value="suspend" disabled={!!electronic||usesVoucher||!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={17}/> Suspender <kbd>{shortcuts.suspend}</kbd></button><button ref={completeRef} name="mode" value="complete" disabled={!completeAllowed}><Check size={19}/>{pending?'Registrando...':'Finalizar venda'} <kbd>{shortcuts.complete}</kbd></button></div>
-        {enabled&&<div style={{gridColumn:'1/-1',order:5}}>
-          <OfflineCashSale enabled={enabled} companyId={companyId} branchId={branchId} operatorId={operatorId}
+        <div className="pos-checkout-actions" id="pos-finalize"><button ref={suspendRef} name="mode" value="suspend" disabled={holdCash||!!electronic||usesVoucher||!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={17}/> Suspender <kbd>{shortcuts.suspend}</kbd></button><button ref={completeRef} name="mode" value="complete" disabled={!completeAllowed}><Check size={19}/>{pending?'Registrando...':'Finalizar venda'} <kbd>{shortcuts.complete}</kbd></button></div>
+        {(enabled||training)&&<div className="tr-cash-contingency" style={{gridColumn:'1/-1',order:5}}>
+          <OfflineCashSale key={training+operatorId+branchId} enabled={enabled||!!training} training={training} hold={setHoldCash} companyId={companyId} branchId={branchId} operatorId={operatorId}
             sessionId={activeSessionId} requestKey={key} eligible={contingencyEligible}
             items={cart.map(item=>({product_id:item.id,name:item.name,unit:item.unit,quantity:item.quantity,
               unit_price_cents:Number(item.sale_price_cents),discount_cents:toCents(item.discount)??0}))}

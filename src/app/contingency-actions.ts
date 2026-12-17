@@ -1,11 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import {demoEnabled} from '@/lib/demo-enabled';
 import { getScope } from '@/lib/scope';
 import { cashDraft, cashDraftArgs } from '@/lib/cash-draft';
 
 export async function syncCashDraft(input: unknown) {
-  if (process.env.TR_CONTROL_MODE !== 'local' || process.env.TR_CONTROL_CASH_CONTINGENCY !== '1')
+  if (!demoEnabled()&&(process.env.TR_CONTROL_MODE !== 'local' || process.env.TR_CONTROL_CASH_CONTINGENCY !== '1'))
     return { error: 'Contingência desativada.' };
   const parsed = cashDraft.safeParse(input);
   if (!parsed.success) return { error: 'Pendência inválida. Solicite a conferência da gerência.' };
@@ -23,5 +24,6 @@ export async function syncCashDraft(input: unknown) {
     return { error: 'Venda sem confirmação. Confira o caixa e tente novamente.' };
   }
   revalidatePath('/app/' + draft.companyId + '/' + draft.branchId, 'layout');
+  revalidatePath('/app/' + draft.companyId + '/' + draft.branchId + '/pos');
   return { saleId: String(data) };
 }

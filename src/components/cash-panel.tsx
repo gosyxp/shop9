@@ -16,6 +16,16 @@ function CashForm({companyId,branchId,intent,sessionId,manager}:{
   companyId:string;branchId:string;intent:'open'|'supply'|'withdrawal'|'close';sessionId?:string;manager:boolean;
 }){
   const [key,setKey]=useState('');
+  const [waiting,setWaiting]=useState(false);
+  useEffect(()=>{
+    if(intent!=='close'||!sessionId)return;
+    function changed(e:Event){
+      const sessions=(e as CustomEvent<string[]>).detail;
+      setWaiting(!!sessionId&&sessions.includes(sessionId));
+    }
+    window.addEventListener('tr-cash-pending',changed);
+    return ()=>window.removeEventListener('tr-cash-pending',changed);
+  },[intent,sessionId]);
   useEffect(()=>{queueMicrotask(()=>setKey(crypto.randomUUID()));},[]);
   const [state,action,pending]=useActionState(async (previous:CashState,form:FormData)=>{
     const result=await cashAction(previous,form);
@@ -34,7 +44,8 @@ function CashForm({companyId,branchId,intent,sessionId,manager}:{
       <input name="amount" required inputMode="decimal" placeholder="0,00" defaultValue={intent==='open'?'0,00':undefined} className="mt-2 h-10 w-full rounded-lg border border-[#dce5ef] bg-transparent px-3 text-sm"/>
     </label>
     {(intent==='supply'||intent==='withdrawal')&&<label className="text-xs font-semibold">Motivo<input name="reason" required minLength={3} maxLength={200} className="mt-2 h-10 w-full rounded-lg border border-[#dce5ef] bg-transparent px-3 text-sm"/></label>}
-    <button disabled={pending||!key} className="h-10 rounded-lg bg-[#0065D1] px-4 text-xs font-bold text-white disabled:opacity-50">{pending?'Registrando...':title}</button>
+    <button disabled={pending||!key||waiting} className="h-10 rounded-lg bg-[#0065D1] px-4 text-xs font-bold text-white disabled:opacity-50">{pending?'Registrando...':title}</button>
+    {waiting&&<p role="status" className="text-sm sm:col-span-3">Sincronize as pendências deste caixa antes de fechar.</p>}
     {state.error&&<p role="alert" className="text-xs text-[#b42318] sm:col-span-3">{state.error}</p>}
     {state.message&&<p role="status" className="text-xs text-[#047857] sm:col-span-3">{state.message}</p>}
   </form>;
