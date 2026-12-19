@@ -101,6 +101,11 @@ try{
   await op('count',{inventory,rows:[{...count.rows[0],first:12,qty:13}]});
   const consoleData=async f=>(await one('select stock_console($1,$2,$3) r',co,br,f)).r;
   const report=await consoleData({view:'expired'});
+  assert.equal(report.metrics.lots,0);
+  assert.equal((await consoleData({view:'lots'})).count,0);
+  const canSell=async()=> (await one('select sellable_stock($1,$2,$3) r',co,br,{ids:[a,b,foreign]})).r;
+  const visible=await canSell();
+  assert.equal(visible[b],0);assert.equal(visible[a],await qty(a));assert.equal(visible[foreign],undefined);
   assert.equal(report.count,1);assert.equal(report.items[0].id,b);
   assert.equal(report.items[0].offers[0].price,155);
   assert.equal(report.items[0].pending,10);assert.equal(report.items[0].available,0);
@@ -117,5 +122,6 @@ try{
   await one("select set_config('request.jwt.claim.sub',$1,false)",uuid());
   await assert.rejects(op('receive',receipt,k),/permission denied/);
   await assert.rejects(consoleData({}),/permission denied/);
+  await assert.rejects(canSell(),/permission denied/);
   console.log('Estoque V3 validado com entrada, contagem, FEFO, devoluções, transferência, kits, perdas, estorno, preços, compras e isolamento.');
 }finally{await db.close()}

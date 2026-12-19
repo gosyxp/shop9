@@ -41,8 +41,8 @@ language sql stable set search_path='' as $$
       then coalesce(round(sum(quantity*average_cost_cents)),0) end valuation
     from public.stock_balances where company_id=p_co and branch_id=p_br and (p_id is null or product_id=p_id) group by product_id
   ), lots as (
-    select product_id,min(expires) expires,sum(quantity) filter(where expires<day) expired,
-      sum(quantity) filter(where expires<=day+30) expiring
+    select product_id,min(expires) filter(where expires>=day) expires,sum(quantity) filter(where expires<day) expired,
+      sum(quantity) filter(where expires between day and day+30) expiring
     from public.stock_lots cross join today where company_id=p_co and branch_id=p_br and quantity>0
       and (p_id is null or product_id=p_id) group by product_id
   ), incoming as (

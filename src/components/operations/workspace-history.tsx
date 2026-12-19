@@ -10,7 +10,7 @@ import {Pager,useOperation} from './shared';
 const actions:Record<string,string>={
   'new.product':'Produto cadastrado','new.customer':'Cliente cadastrado','new.supplier':'Fornecedor cadastrado',
   'demo.practice':'Exemplos de treino criados','stock.supplier':'Fornecedor cadastrado','stock.offer':'Cotação registrada',
-  'stock.order':'Pedido de compra','stock.address':'Endereço alterado','stock.lot':'Lote identificado',
+  'stock.invoice':'NF-e recebida','stock.order':'Pedido de compra','stock.address':'Endereço alterado','stock.lot':'Lote identificado',
   'stock.loss':'Baixa de estoque','stock.reverse':'Estorno de estoque','stock.transfer':'Transferência',
   'stock.prices':'Preços alterados','stock.undoPrices':'Preços restaurados','stock.kit':'Composição salva',
   'stock.assemble':'Montagem de kit','stock.openCount':'Inventário aberto','stock.count':'Contagem registrada',
@@ -31,6 +31,7 @@ function label(action:string){
   return actions[action]||action;
 }
 function route(r:HistoryRow){
+  if(r.action==='stock.invoice')return '/nfe-imports/'+r.ref;
   if(r.entry)return '/finance/desk?entry='+r.entry;
   if(r.action==='new.product')return '/products/'+r.ref;
   if(r.action==='new.customer')return '/customers/'+r.ref;

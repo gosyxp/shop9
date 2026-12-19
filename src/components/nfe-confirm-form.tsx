@@ -1,30 +1,152 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { confirmNfeImport, type NfeState } from '@/app/nfe-actions';
-import { formatMoney } from '@/lib/money';
+import {useActionState,useEffect,useMemo,useState} from 'react';
+import {useRouter} from 'next/navigation';
+import {Search} from 'lucide-react';
+import {confirmNfeImport,type NfeState} from '@/app/nfe-actions';
+import {scanStock} from '@/app/stock-desk-actions';
+import {formatMoney,parseMoney} from '@/lib/money';
+import {adjustedPrice,amount,decimalBR,grossMargin} from '@/lib/desk';
 
-type Line={allocated?:number;id:string;number:number;name:string;supplier_code:string;barcode:string|null;ncm:string|null;quantity:number;unit:string;unit_cost_cents:number;total_cents:number;icms_cents:number;ipi_cents:number;pis_cents:number;cofins_cents:number;suggested_product_id:string|null};
+type Line={allocated?:number;id:string;number:number;name:string;supplier_code:string;barcode:string|null;ncm:string|null;
+  quantity:number;unit:string;unit_cost_cents:number;total_cents:number;icms_cents:number;ipi_cents:number;
+  pis_cents:number;cofins_cents:number;suggested_product_id:string|null};
 type Product={unit:string;id:string;name:string;sku:string|null};
-export function NfeConfirmForm({companyId,branchId,importId,lines,products,receiptBlockedReason}:{companyId:string;branchId:string;importId:string;lines:Line[];products:Product[];receiptBlockedReason?:string}){
+type Props={companyId:string;branchId:string;importId:string;lines:Line[];products:Product[];receiptBlockedReason?:string};
+const keyOf=(line:Line)=>'supplier:'+line.supplier_code;
+const unitCost=(line:Line)=>Math.max(1,Math.round(Number(line.allocated??line.total_cents)/Number(line.quantity)));
+
+function FindProduct({co,br,line,onPick}:{co:string;br:string;line:Line;onPick:(p:Product)=>void}){
+  const [q,set]=useState(''),[busy,lock]=useState(false),[error,warn]=useState('');
+  const [options,list]=useState<Product[]>([]);
+  async function run(){
+    if(!q.trim()||busy)return;
+    warn('');list([]);lock(true);
+    try{
+      const {items,error}=await scanStock({co,br,q:q.trim(),inventory:null});
+      list(items);
+      if(error||!items.length)warn(error||'Sem correspondência. Experimente parte do nome ou código.');
+    }catch{warn('Não foi possível consultar os produtos da filial.')}
+    finally{lock(false)}
+  }
+  return <details>
+    <summary>Procurar outro cadastro</summary>
+    <div className="hub-row">
+      <label className="ops-grow">Nome, SKU ou código de barras
+        <input type="search" maxLength={120} aria-label={'Pesquisar cadastro do item '+line.number} value={q}
+          onChange={e=>{set(e.target.value);list([])}} disabled={busy}
+          onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void run()}}}/></label>
+      <button type="button" className="secondary" disabled={!q.trim()||busy} onClick={run}><Search size={16}/> Buscar no catálogo</button>
+    </div>
+    {error&&<small role="status">{error}</small>}
+    <div className="ops-results">{options.map(p=>
+      <button key={p.id} type="button" className="secondary" onClick={e=>{
+        onPick(p);set('');list([]);e.currentTarget.closest('details')?.removeAttribute('open');
+      }}>{p.name} · {p.sku||p.unit}</button>)}</div>
+  </details>;
+}
+
+function InvoiceLot({item}:{item:Line}){
+  const [lot,set]=useState(''),[date,pick]=useState('');
+  return <details>
+    <summary>Lote e validade{lot?' · '+lot:' (opcional)'}</summary>
+    <div className="hub-grid">
+      <label>Lote do item {item.number}
+        <input name={'lot:'+item.id} maxLength={64} required={!!date} value={lot} onChange={e=>set(e.target.value)}/></label>
+      <label>Validade do item {item.number}
+        <input name={'expires:'+item.id} type="date" min="1900-01-01" max="2200-12-31" value={date}
+          required={!!lot.trim()} onChange={e=>pick(e.target.value)}/></label>
+    </div>
+    <small>A linha inteira será atribuída a esse lote, após a conversão da unidade. Se houver mais de um lote, deixe em branco e divida o saldo pela ficha de estoque.</small>
+  </details>;
+}
+
+export function NfeConfirmForm({companyId,branchId,importId,lines,products,receiptBlockedReason}:Props){
   const [state,action,pending]=useActionState(confirmNfeImport,{} as NfeState);
   const router=useRouter();
   const [selected,choose]=useState<Record<string,string>>({});
-  const byId=new Map(products.map(p=>[p.id,p]));
-  useEffect(()=>{if(state.success)router.refresh();},[state.success,router]);
-  return <form action={action} className="space-y-4">
-    <input type="hidden" name="company_id" value={companyId}/><input type="hidden" name="branch_id" value={branchId}/><input type="hidden" name="import_id" value={importId}/>
-    <div className="overflow-x-auto rounded-2xl border border-[#dce5f1] bg-white shadow-sm"><table className="w-full min-w-[1050px] text-left text-sm"><thead className="bg-[#eaf2ff]"><tr>{['#','Produto no XML','Quantidade','Custo unitário','Total','Tributos informados','Vincular cadastro','Preço venda novo'].map(label=><th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>{lines.map(line=>{
-      const picked=selected[line.id]??line.suggested_product_id??'new';
-      const product=byId.get(picked);
+  const [found,add]=useState<Record<string,Product>>({});
+  const [prices,edit]=useState<Record<string,string>>({});
+  const [margin,change]=useState('30');
+  const byId=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]);
+  const groups=useMemo(()=>{
+    const map=new Map<string,{cost:number;count:number}>();
+    for(const line of lines){
+      const key=keyOf(line),group=map.get(key);
+      map.set(key,{cost:Math.max(unitCost(line),group?.cost||0),count:(group?.count||0)+1});
+    }
+    return map;
+  },[lines]);
+  const choice=(l:Line)=>selected[keyOf(l)]??l.suggested_product_id??'new';
+  const fresh=new Set(lines.filter(l=>choice(l)==='new').map(keyOf));
+  const valid=adjustedPrice(0,100,'margin',margin)!=null;
+  const recalculate=()=>{
+    if(Object.keys(prices).length&&!window.confirm('Substituir os preços digitados dos produtos novos pela margem informada?'))return;
+    const next={...prices};
+    for(const key of fresh)next[key]=decimalBR(adjustedPrice(0,groups.get(key)!.cost,'margin',margin));
+    edit(next);
+  };
+  useEffect(()=>{if(state.success)router.refresh()},[state.success,router]);
+  return <form action={action} className="tr-control-ledger ops">
+    <input type="hidden" name="company_id" value={companyId}/><input type="hidden" name="branch_id" value={branchId}/>
+    <input type="hidden" name="import_id" value={importId}/>
+    <section className="hub-panel">
+      <h2>Conferência de produtos</h2>
+      <p>{lines.length} item(ns) · {fresh.size} cadastro(s) novo(s). Cada código do fornecedor usa o mesmo vínculo e preço nas linhas repetidas.</p>
+      {!!fresh.size&&<>
+        <div className="hub-row">
+          <label>Margem bruta dos novos produtos (%)<input inputMode="decimal" value={margin} onChange={e=>change(e.target.value)}/></label>
+          <button type="button" className="secondary" disabled={!valid||pending} onClick={recalculate}>Aplicar margem aos novos</button>
+        </div>
+        <small>{!valid?'Informe uma margem de 0 a 99,99%.':
+          'A sugestão inicial usa 30% de margem sobre o preço de venda e o custo unitário com rateio. Para códigos repetidos, usamos o maior custo. Confira antes de salvar.'}</small>
+      </>}
+    </section>
+    {lines.map(line=>{
+      const key=keyOf(line),picked=choice(line),group=groups.get(key)!;
+      const product=found[picked]??byId.get(picked);
       const conversion=product&&product.unit.toUpperCase()!==line.unit.toUpperCase();
-      return <tr key={line.id} className="border-t"><td className="p-3">{line.number}</td><td className="p-3"><strong>{line.name}</strong><small className="block text-[#61728a]">Código: {line.supplier_code} · GTIN: {line.barcode||'não informado'} · NCM: {line.ncm||'não informado'}</small></td><td className="p-3">{line.quantity} {line.unit}</td><td className="p-3">{formatMoney(line.unit_cost_cents)}</td><td className="p-3 font-bold">{formatMoney(line.total_cents)}</td><td className="p-3 text-xs">ICMS {formatMoney(line.icms_cents)}<br/>IPI {formatMoney(line.ipi_cents)}<br/>PIS {formatMoney(line.pis_cents)}<br/>COFINS {formatMoney(line.cofins_cents)}</td><td className="p-3"><select name={`product:${line.id}`} aria-label={`Vínculo do item ${line.number}`} value={picked} onChange={e=>choose({...selected,[line.id]:e.target.value})} className="w-full rounded-lg border border-[#cbd6e5] p-2"><option value="new">Criar produto novo</option>{products.map(product=><option key={product.id} value={product.id}>{product.sku} · {product.name} ({product.unit})</option>)}</select>{conversion&&<label className="mt-2 block text-sm font-semibold text-amber-900">Quantos {product.unit} por {line.unit}?
-      <input key={picked} required name={`factor:${line.id}`} inputMode="decimal" className="mt-1 block w-32 rounded-lg border p-2"/>
-      <input type="hidden" name={`confirm_unit:${line.id}`} value={product.unit}/></label>}
-      {picked===line.suggested_product_id&&<small className="block text-[#047a45]">Correspondência sugerida. Confira antes de confirmar.</small>}</td><td className="p-3"><input name={`price:${line.id}`} aria-label={`Preço de venda de ${line.name}`} disabled={picked!=='new'} defaultValue={(Math.ceil(Math.max(1,(line.allocated??line.total_cents)/Number(line.quantity))*1.3)/100).toFixed(2).replace('.',',')} className="w-28 rounded-lg border border-[#cbd6e5] p-2"/></td></tr>})}</tbody></table></div>
-    <label className="flex items-start gap-3 rounded-xl border border-[#f4c974] bg-[#fff8e8] p-4 text-sm"><input required type="checkbox" name="authorize_payable" value="yes" className="mt-1"/><span>Autorizo receber os itens no estoque e gerar a conta a pagar correspondente. Conferi fornecedor, produtos, quantidades e valores. Esta importação não confirma a validade fiscal da NF-e.</span></label>
-    {state.error&&<p role="alert" className="text-sm font-semibold text-[#b42318]">{state.error}</p>}
-    <button disabled={pending||!!receiptBlockedReason} className="rounded-xl bg-[#008f4a] px-6 py-3 text-sm font-bold text-white disabled:opacity-50">{pending?'Processando…':'Confirmar recebimento e conta a pagar'}</button>
+      const price=prices[key]??decimalBR(adjustedPrice(0,group.cost,'margin','30'));
+      const cents=parseMoney(price);
+      const listed=products.slice(0,30);
+      if(product&&!listed.some(p=>p.id===product.id))listed.unshift(product);
+      return <section key={line.id} className="hub-panel">
+        <div className="hub-head">
+          <div><h3>{line.number} · {line.name}</h3>
+            <small>Código {line.supplier_code} · GTIN {line.barcode||'não informado'} · NCM {line.ncm||'não informado'}</small></div>
+          <strong>{amount(line.quantity)} {line.unit} · {formatMoney(line.allocated??line.total_cents)} com rateio</strong>
+        </div>
+        <div className="hub-grid">
+          <label>Vincular cadastro
+            <select name={'product:'+line.id} aria-label={'Vínculo do item '+line.number} value={picked}
+              onChange={e=>choose({...selected,[key]:e.target.value})}>
+              <option value="new">Criar produto novo</option>
+              {listed.map(p=><option key={p.id} value={p.id}>{p.sku?p.sku+' · ':''}{p.name} ({p.unit})</option>)}
+            </select>
+          </label>
+          {conversion&&<label>Quantos {product.unit} por {line.unit}?
+            <input key={picked} required name={'factor:'+line.id} inputMode="decimal"/>
+            <input type="hidden" name={'confirm_unit:'+line.id} value={product.unit}/>
+          </label>}
+          {picked==='new'&&<label>Preço de venda novo (R$)
+            <input name={'price:'+line.id} aria-label={'Preço de venda de '+line.name} required inputMode="decimal" value={price}
+              onChange={e=>edit({...prices,[key]:e.target.value})}/></label>}
+        </div>
+        {picked==='new'?<p>Custo por {line.unit} após rateio · {formatMoney(unitCost(line))} · Margem {grossMargin(cents||0,unitCost(line))}
+          {(!cents||cents<group.cost)&&<strong className="negative"> · Cubra o custo de {formatMoney(group.cost)}.</strong>}</p>:
+          picked===line.suggested_product_id?<small className="positive">Correspondência sugerida. Confira antes de confirmar.</small>:null}
+        {group.count>1&&<small>O código aparece em {group.count} linhas. A alteração vale para todas elas.</small>}
+        <FindProduct co={companyId} br={branchId} line={line} onPick={p=>{add({...found,[p.id]:p});choose({...selected,[key]:p.id})}}/>
+        <InvoiceLot item={line}/>
+        <details><summary>Valores e tributos do XML</summary>
+          <p>Custo unitário {formatMoney(line.unit_cost_cents)} · Total {formatMoney(line.total_cents)} · ICMS {formatMoney(line.icms_cents)}
+            {' · '}IPI {formatMoney(line.ipi_cents)} · PIS {formatMoney(line.pis_cents)} · COFINS {formatMoney(line.cofins_cents)}</p>
+        </details>
+      </section>;
+    })}
+    <label className="ops-check hub-note"><input required type="checkbox" name="authorize_payable" value="yes"/>
+      <span>Autorizo receber os itens no estoque e gerar a conta a pagar correspondente. Conferi fornecedor, produtos, quantidades e valores. Esta importação não confirma a validade fiscal da NF-e.</span></label>
+    {state.error&&<p role="alert" className="negative">{state.error}</p>}
+    <button disabled={pending||!!receiptBlockedReason}>{pending?'Processando…':'Confirmar recebimento e conta a pagar'}</button>
   </form>;
 }

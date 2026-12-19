@@ -88,6 +88,7 @@ export async function saveSale(_previous:PosState,form:FormData):Promise<PosStat
   if(error){
     if(error.message.includes('voucher'))return {error:'Vale-troca inválido ou sem saldo suficiente nesta filial.'};
     if(error.message.includes('tender'))return {error:'A confirmação não corresponde à venda atual. Repita a simulação.'};
+    if(error.message.includes('expired stock'))return {error:'Saldo disponível insuficiente. Há unidades com validade vencida. Confira o estoque antes de vender.'};
     if(error.message.includes('insufficient stock'))return {error:'Estoque insuficiente para concluir a venda.'};
     if(error.message.includes('product price changed')||error.message.includes('product unit changed'))return {error:'O preço ou a unidade mudou. Confira o carrinho e atualize os produtos antes de finalizar.'};
     if(error.message.includes('product unavailable'))return {error:'Há um produto indisponível. Remova-o antes de finalizar.'};

@@ -23,7 +23,7 @@ export async function GET(request:NextRequest){
   const ids=items.map(item=>item.id);
   const [detailsResult,balancesResult,photosResult]=await Promise.all([
     supabase.from('products').select('id,internal_code,category_id,brand_id,similar_group,variant_parent,wholesale_from,wholesale_price_cents').eq('company_id',company).eq('branch_id',branch).in('id',ids),
-    supabase.from('stock_balances').select('product_id,quantity').eq('company_id',company).eq('branch_id',branch).in('product_id',ids),
+    supabase.rpc('sellable_stock',{p_company_id:company,p_branch_id:branch,p_filter:{ids}}),
     supabase.from('product_photos').select('product_id').eq('company_id',company).eq('branch_id',branch).in('product_id',ids),
   ]);
   if(detailsResult.error||balancesResult.error||photosResult.error)return NextResponse.json({error:'Não foi possível consultar o catálogo.'},{status:502});
@@ -38,14 +38,13 @@ export async function GET(request:NextRequest){
   const detailById=new Map(details.map(item=>[item.id,item]));
   const categories=new Map((categoriesResult.data??[]).map(item=>[item.id,item.name]));
   const brands=new Map((brandsResult.data??[]).map(item=>[item.id,item.name]));
-  const stock=new Map<string,number>();
+  const stock=(balancesResult.data??{}) as Record<string,number>;
   const photos=new Set((photosResult.data??[]).map(item=>item.product_id));
-  for(const balance of balancesResult.data??[])stock.set(balance.product_id,(stock.get(balance.product_id)??0)+Number(balance.quantity));
   return NextResponse.json({items:items.map(item=>{
     const detail=detailById.get(item.id);
     return {...item,similar_group:detail?.similar_group,variant_parent:detail?.variant_parent,wholesale_from:detail?.wholesale_from,wholesale_price_cents:detail?.wholesale_price_cents,internal_code:detail?.internal_code??null,
       category:detail?.category_id?categories.get(detail.category_id)??null:null,
       brand:detail?.brand_id?brands.get(detail.brand_id)??null:null,
-      stock:stock.get(item.id)??0,has_photo:photos.has(item.id)};
+      stock:stock[item.id]??0,has_photo:photos.has(item.id)};
   }),page},{headers:{'Cache-Control':'private, no-store'}});
 }

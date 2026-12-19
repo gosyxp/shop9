@@ -59,7 +59,6 @@ begin
       update public.financial_entries set due_at=v_due,description='Compra · '||
         left((select name from public.products where id=v_product),120)
         where id=v_receipt.financial_entry_id;
-      update public.products set acquisition_cost_cents=v_item.cost,updated_at=clock_timestamp() where id=v_product;
       v_total:=v_total+v_receipt.amount_cents;
     else
       v_move:=public.record_stock_movement(p_co,p_br,p_loc,v_product,'adjustment_in',v_item.qty,
