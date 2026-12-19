@@ -1,6 +1,6 @@
 export type DeskScope={co:string;br:string;employee:string};
 export type Named={id:string;name:string};
-export type Receipt={confirmed?:boolean;count?:number;total?:number;id?:string;error?:string};
+export type Receipt={reference?:string;confirmed?:boolean;count?:number;total?:number;id?:string;error?:string};
 export const amount=(n:number)=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:4});
 export const dateBR=(date:string|null)=>date?date.slice(0,10).split('-').reverse().join('/'):'Sem data';
 export const momentBR=(date:string)=>new Date(date).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});

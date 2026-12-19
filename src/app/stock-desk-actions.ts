@@ -79,7 +79,7 @@ export async function postStock(input:unknown):Promise<Receipt>{
   const base=`/app/${co}/${br}`;
   for(const page of ['','/stock','/stock/inventory','/stock/movements','/stock/transfers','/products','/purchases',
     '/purchases/coverage','/finance','/finance/desk','/overview','/stock/desk'])revalidatePath(base+page);
-  return {count:data.count,total:data.total,id:data.id};
+  return {count:data.count,total:data.total,id:data.id,reference:data.reference??undefined};
 }
 export async function scanStock(input:unknown):Promise<{items:ScanMatch[];error?:string}>{
   const parsed=scope.extend({q:z.string().trim().min(1).max(120),inventory:z.uuid().nullable()}).safeParse(input);

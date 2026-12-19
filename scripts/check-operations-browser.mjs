@@ -79,12 +79,17 @@ export async function checkOperations({page,open,button,wait,fits,download}){
   await open('/stock/desk?tab=scan');
   const code=await cameraTest(page,button);
   await field('Nome').fill('Código de ensaio');
-  await field('Preço de venda (R$)').fill('9,90');
   await field('Custo unitário (R$)').fill('6,00');
+  await field('Margem desejada (%)').fill('40');
+  await button(/Usar R\$\s*10,00/).click();
+  assert.equal(await field('Preço de venda (R$)').inputValue(),'10,00');
   await field('Quantidade (UN)').fill('2');await field('Lote').fill('LAB-02');await field('Validade').fill('2099-10-12');
   await field(/Fornecedor da compra/).selectOption({index:1});
   await button('Receber e gerar contas').click();await status('Compra recebida');
   await fits();
+  await link('Conferir contas desta compra').click();
+  await wait(/Compra [\dA-F]{12} · Código de ensaio/);
+  await open('/stock/desk?tab=scan');
   await button('Contar inventário').click();
   if(await button('Abrir contagem cega').count()){
     await button('Abrir contagem cega').click();await status('Inventário aberto');
@@ -154,15 +159,36 @@ export async function checkOperations({page,open,button,wait,fits,download}){
   await button('Confirmar importação financeira').click();await status('Importação financeira concluída.');
   await entries('Mensalidade');
   assert(readWorkbook(await download(button('Exportar Excel'))).some(row=>row.includes('Mensalidade')));
-  console.log('Financeiro V3. Parcelas, lote, atraso, comprovante, acordo, baixa parcial, estorno e Excel conferidos.');
+  const cards=()=>open('/finance/desk?tab=cards&q=Treino');
+  await cards();
+  const firstPart=page.locator('article.ops-title').filter({hasText:'Parcela 1 de 2'}).filter({hasText:'Treino V3'}).first();
+  await firstPart.getByText('Conferir repasse',{exact:true}).click();
+  const account=firstPart.locator('select[name=account]');
+  await account.selectOption({index:1});
+  const deposit=firstPart.getByLabel('Valor recebido (R$)',{exact:true});
+  assert.equal(await deposit.inputValue(),'58,50');
+  await deposit.fill('58,00');
+  await firstPart.getByRole('button',{name:'Registrar divergência'}).click();await status('Diferença registrada.');
+  await cards();
+  await firstPart.getByText('Revisar diferença',{exact:true}).click();
+  await account.selectOption({index:1});
+  await firstPart.getByLabel('Justificativa da diferença').fill('Taxa de adiantamento do teste');
+  await firstPart.getByRole('button',{name:'Aceitar diferença'}).click();await status('Repasse confirmado');
+  await cards();
+  await wait(/Parcela 2 de 2/);await wait(/Taxa de adiantamento do teste/);
+  assert.equal(await firstPart.count(),0);
+  console.log('Financeiro V3. Parcelas, lote, atraso, comprovante, acordo, baixa parcial, estorno, Excel e repasse divergente conferidos.');
 
   for(const width of [1440,1024,768,390,320]){
     await page.setViewportSize({width,height:840});
-    for(const url of ['/overview','/finance/desk?tab=calendar','/stock/desk?tab=pricing','/search?q=V3']){
-      await open(url);await fits();
-    }
     const search=field('Pesquisar funções, clientes e produtos');
-    assert.ok((await search.boundingBox()).width>=100,'Busca muito estreita em '+width);
+    for(const url of ['/overview','/finance/desk?tab=calendar','/stock/desk?tab=pricing','/search?q=V3']){
+      await open(url);
+      // The loading shell can be visible before Next reveals the streamed header.
+      await search.waitFor({state:'visible'});
+      assert.ok((await search.boundingBox())?.width>=100,'Busca muito estreita em '+url+' ('+width+')');
+      await fits();
+    }
     await button('Cadastro rápido').click();
     await page.locator('dialog[open] input').first().waitFor();
     await proof();await fits();

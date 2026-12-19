@@ -1,8 +1,9 @@
 -- Receive several scanned products or submit the reviewed count in one commit.
 -- The existing purchase ledger creates both the stock and the corresponding bill.
-create function public.scanned_stock(p_co uuid,p_br uuid,p_loc uuid,p_action text,p_body jsonb)
+create function public.scanned_stock(p_co uuid,p_br uuid,p_loc uuid,p_action text,p_body jsonb,p_key uuid)
 returns jsonb language plpgsql set search_path='' as $$
 declare
+  v_reference text:=case when p_action='receive' then 'Compra '||upper(left(replace(p_key::text,'-',''),12)) end;
   v_rows jsonb:=p_body->'rows'; v_supplier uuid:=(p_body->>'supplier')::uuid;
   v_count uuid:=(p_body->>'inventory')::uuid; v_due date:=(p_body->>'due')::date;
   v_item record; v_line public.inventory_count_lines%rowtype; v_product uuid;
@@ -56,7 +57,7 @@ begin
       select * into v_receipt from public.purchase_receipts where id=v_receipt_id;
       v_move:=v_receipt.movement_id;
       if v_move is null then raise exception 'receipt unavailable'; end if;
-      update public.financial_entries set due_at=v_due,description='Compra · '||
+      update public.financial_entries set due_at=v_due,description=v_reference||' · '||
         left((select name from public.products where id=v_product),120)
         where id=v_receipt.financial_entry_id;
       v_total:=v_total+v_receipt.amount_cents;
@@ -69,9 +70,9 @@ begin
     end if;
     v_ids:=v_ids||jsonb_build_array(v_move);
   end loop;
-  return jsonb_build_object('count',jsonb_array_length(v_rows),'total',v_total,'movements',v_ids);
+  return jsonb_build_object('count',jsonb_array_length(v_rows),'total',v_total,'movements',v_ids,'reference',v_reference);
 end; $$;
-revoke all on function public.scanned_stock(uuid,uuid,uuid,text,jsonb) from public,authenticated;
+revoke all on function public.scanned_stock(uuid,uuid,uuid,text,jsonb,uuid) from public,authenticated;
 
 create function public.order_replenishment(p_co uuid,p_br uuid,p_rows jsonb)
 returns jsonb language plpgsql set search_path='' as $$
@@ -164,7 +165,7 @@ begin
     when p_action='openCount' then
       v_id:=public.open_inventory(co,br,trim(d->>'title'),coalesce((d->>'blind')::boolean,true));
     when p_action in ('receive','intake','count') then
-      v_result:=public.scanned_stock(co,br,v_location,p_action,d);
+      v_result:=public.scanned_stock(co,br,v_location,p_action,d,p_key);
     else raise exception 'invalid operation';
   end case;
   return public.finish_operation(p_key,coalesce(v_result,jsonb_build_object('id',v_id,'product',v_product,'count',1)));

@@ -28,6 +28,9 @@ try{
   assert.equal(await qty(a),0);
   const k=uuid(), received=await op('receive',receipt,k);
   assert.equal(received.total,1500);
+  assert.equal(received.reference,'Compra '+k.replaceAll('-','').slice(0,12).toUpperCase());
+  const linked=(await one("select finance_console($1,$2,$3) r",co,br,{tab:'entries',kind:'expense',q:received.reference})).r;
+  assert.equal(linked.count,2);assert.equal(linked.entries.reduce((sum,row)=>sum+row.amount,0),1500);
   assert.deepEqual(await op('receive',receipt,k),received);
   await assert.rejects(op('receive',{...receipt,due:'2030-01-02'},k),/key reused/);
   const due=await one("select count(*)::int n,sum(amount_cents)::int total from financial_entries where counterparty='Fazenda Modelo' and due_at='2030-01-01'");
