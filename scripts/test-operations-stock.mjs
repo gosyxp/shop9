@@ -62,6 +62,15 @@ try{
   await assert.rejects(op('reverse',{movement}),/invalid reversal/);
   assert.equal(await tagged(b,'X'),1);
   assert.equal(await qty(b),2);
+  const listStock=async ids=>(await one('select stock_listing($1,$2,$3) r',co,br,{ids})).r;
+  const [position]=await listStock([b,foreign]);
+  assert.deepEqual([position.on_hand,position.available,position.status],[2,1,'Crítico']);
+  assert.equal((await listStock([foreign])).length,0);assert.equal((await listStock([])).length,0);
+  assert.equal(position.known_value,undefined);
+  const basic=await one('select suggested_quantity::int qty from stock_replenishment($1,$2,100) where product_id=$3',co,br,b);
+  assert.equal(basic.qty,9);
+  const reserved=await one("select create_purchase_request($1,$2,$3,9,'replenishment',gen_random_uuid()) id",co,br,b);
+  await one("select advance_purchase($1,'cancel')",reserved.id);
   const {cash}=await one("select open_cash_session($1,$2,'Recebimento',10000) cash",co,br);
   const sell=async(product,n)=>one("select save_sale($1,$2,$3,'complete',$4,$5,null,0,0,null,gen_random_uuid(),null) id",co,br,cash,
     JSON.stringify([{product_id:product,quantity:n,discount_cents:0}]),JSON.stringify([{method:'cash',amount_cents:500*n}]));

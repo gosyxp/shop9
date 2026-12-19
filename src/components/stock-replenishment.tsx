@@ -23,7 +23,7 @@ export function StockReplenishment({ rows, companyId, branchId, canPurchase }: {
     {canPurchase&&<Link className="mt-2 inline-flex py-2 font-semibold text-[#065bb2]" href={`/app/${companyId}/${branchId}/purchases/coverage`}>Calcular com prazo e giro de vendas</Link>}
     {rows.length ? <div className="mt-4 divide-y divide-[#edf1f6]">{rows.map(row => <div key={row.product_id} className="grid gap-2 py-4 text-sm sm:grid-cols-[minmax(0,2fr)_1fr_1fr] sm:items-center">
       <Link href={`/app/${companyId}/${branchId}/products/${row.product_id}`} className="min-w-0 truncate font-semibold text-[#005DB8]">{row.product_name}</Link>
-      <span>Saldo {row.on_hand} {row.unit}</span>
+      <span>Disponível {row.on_hand} {row.unit}</span>
       <span className="flex flex-wrap items-center gap-2"><strong>{row.suggested_quantity == null ? 'Definir estoque máximo' : `Sugerido: ${row.suggested_quantity} ${row.unit}`}</strong>{canPurchase&&row.suggested_quantity!=null&&<Link href={`/app/${companyId}/${branchId}/purchases?product=${row.product_id}&quantity=${row.suggested_quantity}&origin=replenishment`} className="rounded-lg border border-[#bdd3f0] px-3 py-2 text-xs font-semibold text-[#005DB8]">Solicitar compra</Link>}</span>
     </div>)}</div> : <p className="mt-5 text-sm text-[#71809a]">Nenhum produto atingiu o ponto de reposição nesta filial.</p>}
   </section>;
