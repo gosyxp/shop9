@@ -54,6 +54,7 @@ language plpgsql security definer set search_path='' as $$
 declare
   v_row record; v_wanted uuid; v_take numeric; v_left numeric:=abs(new.quantity_delta);
   v_original uuid; v_line uuid; v_remaining numeric; v_day date;
+  v_dest uuid; v_target uuid; v_location uuid;
 begin
   if new.kind='reversal' then
     if exists(select 1 from public.stock_movements where id=new.reversal_of and source_document like 'kit:%') then
@@ -92,6 +93,15 @@ begin
       exit when v_left=0;
     end loop;
   elsif new.quantity_delta<0 then
+    if new.kind='transfer_out' then
+      select t.to_branch_id,t.to_product_id,l.id into v_dest,v_target,v_location
+        from public.stock_transfers t join public.stock_locations l
+          on l.branch_id=t.to_branch_id and l.company_id=t.company_id
+        where t.correlation_id=new.correlation_id and t.from_product_id=new.product_id
+          and t.from_branch_id=new.branch_id and t.company_id=new.company_id and t.status='picked'
+        order by l.created_at,l.id limit 1;
+      if not found then raise exception 'destination location unavailable';end if;
+    end if;
     if new.source_document like 'lot:%' then v_wanted:=substr(new.source_document,5)::uuid; end if;
     if new.kind in ('sale','transfer_out') or new.source_document like 'kit:%' then
       v_day:=(now() at time zone public.company_timezone(new.company_id))::date;
@@ -100,6 +110,15 @@ begin
       and b.location_id=new.location_id and b.quantity>0 and (v_wanted is null or b.id=v_wanted)
       and (v_day is null or b.expires>=v_day) order by b.expires,b.id for update loop
       v_take:=least(v_left,v_row.quantity);
+      if new.kind='transfer_out' then
+        -- Reserve only the batch identity. The receiving branch gains no units
+        -- until it accepts delivery. Resolve conflicting dates before shipping.
+        insert into public.stock_lots(company_id,branch_id,product_id,location_id,code,expires,quantity)
+          values(new.company_id,v_dest,v_target,v_location,v_row.code,v_row.expires,0)
+          on conflict(location_id,product_id,code) do update set expires=excluded.expires
+            where public.stock_lots.expires=excluded.expires;
+        if not found then raise exception 'destination lot date conflict';end if;
+      end if;
       update public.stock_lots set quantity=quantity-v_take where id=v_row.id;
       insert into public.stock_lot_events(lot_id,movement_id,quantity,actor_id)
         values(v_row.id,new.id,-v_take,new.actor_id);

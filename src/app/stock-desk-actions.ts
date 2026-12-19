@@ -43,6 +43,7 @@ const messages:Record<string,string>={
   'expired stock':'Há unidades vencidas. Confira o saldo disponível antes de continuar.',
   'insufficient lot':'O lote selecionado não tem essa quantidade.',
   'lot exceeds':'A quantidade ultrapassa o saldo ainda sem lote.',
+  'destination lot date':'A filial de destino tem este lote com outra validade. Confira as duas fichas antes de expedir.',
   'lot date':'Esse número de lote já tem outra validade.',
   'lot changed':'O lote mudou. Confira o saldo atual e os movimentos.',
   'invalid lot':'Preencha o lote e sua validade.',

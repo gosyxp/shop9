@@ -74,8 +74,19 @@ try{
   assert.equal(await tagged(a,'A1'),7);assert.equal(await tagged(a,'A2'),3);
   const transfer=await op('transfer',{product:a,branch:other,qty:2});
   assert.equal(await qty(a),8);assert.equal(await qty(dest),0);
+  const forBranch=(action,d)=>one('select stock_operation($1,$2,$3,$4,gen_random_uuid())',co,other,action,d);
+  // The empty lot reservation prevents a conflicting receipt while in transit.
+  await assert.rejects(forBranch('intake',{reason:'Ensaio',rows:[{id:dest,lot:'A1',expires:'2050-04-02',qty:1,cost:160}]}),/lot date/);
+  assert.equal(await qty(dest),0);
   await one("select advance_stock_transfer($1,'receive')",transfer.id);
   assert.equal(await tagged(dest,'A1'),2);assert.equal(await tagged(a,'A1'),5);
+
+  const conflict=await create('DIF',1),conflictTo=await create('DIF',1,other);
+  await op('lot',{product:conflict,lot:'C1',expires:'2099-12-02',qty:1});
+  await forBranch('lot',{product:conflictTo,lot:'C1',expires:'2099-12-04',qty:1});
+  await assert.rejects(op('transfer',{product:conflict,branch:other,qty:1}),/destination lot date/);
+  assert.equal(await qty(conflict),1);assert.equal(await tagged(conflict,'C1'),1);
+  assert.equal(await qty(conflictTo),1);assert.equal(await tagged(conflictTo,'C1'),1);
 
   const parts=[{id:a,qty:2},{id:b,qty:1}].sort((x,y)=>x.id.localeCompare(y.id));
   await op('kit',{product:kit,parts});

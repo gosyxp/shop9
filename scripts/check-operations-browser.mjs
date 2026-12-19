@@ -39,7 +39,7 @@ async function cameraTest(page,button){
   return {name:'barras.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};
 }
 
-export async function checkOperations({page,open,button,wait,fits,download}){
+export async function checkOperations({page,open,button,wait,fits,download,origin,links,base}){
   page.on('dialog',dialog=>dialog.accept());
   const text=name=>page.getByText(name,{exact:typeof name==='string'}).first();
   const field=name=>page.getByLabel(name,{exact:typeof name==='string'});
@@ -121,6 +121,30 @@ export async function checkOperations({page,open,button,wait,fits,download}){
   await link('Café 250 g').click();await wait('Ficha de estoque');
   await wait(/CAF-01/);await wait(/0012345678905/);
   console.log('Estoque V3. Alertas, preços, compra, vídeo EAN-13, liberação da câmera, foto, inventário, estorno e importação Excel conferidos.');
+
+  const other=links.find(path=>path!==base&&path.split('/')[2]===base.split('/')[2]);
+  assert.ok(other,'A filial de destino precisa pertencer à mesma empresa.');
+  await page.goto(origin+other+'/overview');
+  await button('Criar exemplos da V3').click();await wait('Treino V3 · exercícios');
+  await open('/stock/desk?q=V3-CHA');await link('Chá gelado · treino V3').click();
+  await text(/Composição e montagem de kit/).click();
+  await field('Adicionar componente').fill('V3-MIX');await button('Localizar').click();
+  await field(/Consumo de Mix/).waitFor();
+  await button('Salvar composição').click();await status('Composição salva');
+  await wait('O saldo permite montar até 2 kit(s).');
+  await button('Montar kits').click();await status('Kits montados');
+  await page.locator('#lotes').getByText(/^KIT-/).first().waitFor();
+  await fits();
+  await open('/stock/desk?q=V3-MIX');await link('Mix de frutas · treino V3').click();
+  await text('Transferência rápida').click();await field('Quantidade para transferir').fill('1');
+  assert.equal(await page.locator('select[name=branch]').inputValue(),other.split('/').at(-1));
+  await button('Expedir transferência').click();await status('Transferência expedida');
+  await link(/Conferir recebimento em/).click();await button('Receber').first().click();
+  await button('Concluir').first().click();
+  await page.goto(origin+other+'/stock/desk?q=V3-MIX');
+  await link('Mix de frutas · treino V3').click();
+  await page.locator('#lotes').getByText('3 UN',{exact:true}).waitFor();await fits();
+  console.log('Kit, lote herdado, saída da matriz e conferência no destino aprovados.');
 
   await page.setViewportSize({width:1440,height:960});
   const entries=q=>open('/finance/desk?tab=entries&q='+encodeURIComponent(q));

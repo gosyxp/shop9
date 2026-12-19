@@ -18,6 +18,8 @@ export function ProductCard(props:Detail&{page:number;href:(changes:Partial<Stoc
   const {scope,data,op,row:p,story,page,href}=props;
   const base=basePath(scope);
   const untagged=Number((p.local_qty-story.lots.reduce((n,l)=>n+l.qty,0)).toFixed(4));
+  const [sent,rememberDestination]=useState('');
+  const [kitOpen,expandKit]=useState(false);
   const targets=data.branches.filter(b=>story.destinations.includes(b.id));
   const highlight=[
     ['Disponível',amount(p.available)+' '+p.unit],['Físico',amount(p.on_hand)+' '+p.unit],
@@ -85,7 +87,7 @@ export function ProductCard(props:Detail&{page:number;href:(changes:Partial<Stoc
           const qty=parseQuantity(value(f,'qty'));if(!qty)return op.fail('Informe quanto deseja transferir.');
           const branch=value(f,'branch');
           op.run('transfer',{product:p.id,branch,qty},'Transferência expedida. Aguarde a conferência no destino.',
-            'Expedir '+amount(qty)+' '+p.unit+' para '+targets.find(b=>b.id===branch)?.name+'?',()=>node.reset());
+            'Expedir '+amount(qty)+' '+p.unit+' para '+targets.find(b=>b.id===branch)?.name+'?',()=>{rememberDestination(branch);node.reset()});
         })}>
           <label>Filial de destino<select name="branch">{targets.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
           <label>Quantidade para transferir<input name="qty" inputMode="decimal" required/></label>
@@ -93,7 +95,9 @@ export function ProductCard(props:Detail&{page:number;href:(changes:Partial<Stoc
         </form>:<p>Cadastre o mesmo SKU com unidade e barras compatíveis em outra filial autorizada.</p>}
         <Link className="hub-link" href={base+'/stock/transfers'}>Acompanhar transferências</Link>
       </details>
-      <Kit key={JSON.stringify(story.parts)} {...props}/>
+      {sent&&targets.some(b=>b.id===sent)&&<Link className="hub-link" href={basePath({...scope,br:sent})+'/stock/transfers?pending=1'}>
+        Conferir recebimento em {targets.find(b=>b.id===sent)?.name}</Link>}
+      <Kit key={JSON.stringify(story.parts)} {...props} expanded={kitOpen} toggle={expandKit}/>
     </section>
     <section className="hub-panel" id="historico">
       <h2 className="ops-inline"><History size={20}/> Histórico · {story.count} movimentos</h2>
@@ -153,13 +157,13 @@ function Offers({scope,op,row:p,data}:Detail){
   </section>;
 }
 
-function Kit({scope,op,row:p,story}:Detail){
+function Kit({scope,op,row:p,story,expanded,toggle}:Detail&{expanded:boolean;toggle:(v:boolean)=>void}){
   const [parts,set]=useState(story.parts.map(c=>({...c,qty:String(c.qty)})));
   const composition=parts.map(c=>({id:c.id,qty:parseQuantity(c.qty)}));
   const prior=story.parts.map(c=>({id:c.id,qty:c.qty}));
   const changed=JSON.stringify(composition)!==JSON.stringify(prior);
   const possible=Math.min(...story.parts.map(c=>Math.floor((c.stock+1e-9)/c.qty)));
-  return <details>
+  return <details open={expanded} onToggle={event=>toggle(event.currentTarget.open)}>
     <summary><Boxes size={18}/> Composição e montagem de kit · {story.parts.length} componentes</summary>
     <p>Defina o consumo para produzir uma unidade de {p.name}. A montagem baixa os componentes e adiciona o kit pronto. Na venda, sai apenas o kit.</p>
     <Lookup scope={scope} label="Adicionar componente" disabled={op.pending} onPick={row=>{

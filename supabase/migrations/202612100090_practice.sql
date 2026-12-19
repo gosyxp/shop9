@@ -59,7 +59,7 @@ begin
   insert into public.card_plans(company_id,branch_id,name,method,fee_bps,delay_days)
     values(co,br,'Treino V3 · '||left(k::text,6),'credit_card',250,0) returning id into v_plan;
   perform public.card_operation(co,br,'assign',jsonb_build_object('payment',v_payment,'plan',v_plan),gen_random_uuid());
-  perform public.tag_stock_lot(co,br,v_item,v_loc,'TREINO-V3',v_day+6,2,null);
+  perform public.tag_stock_lot(co,br,v_item,v_loc,'TREINO-V3-'||to_char(v_day,'YYYYMMDD'),v_day+6,2,null);
   return public.finish_operation(k,jsonb_build_object('ready',true,'product',v_item,'second',v_alt,
     'sale',v_sale,'sku',v_code||'-MIX'));
 end; $$;

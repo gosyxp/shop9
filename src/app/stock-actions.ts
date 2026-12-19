@@ -101,7 +101,7 @@ export async function advanceTransfer(form:FormData){
     .eq(side,p.branch_id).eq('id',p.transfer_id).maybeSingle();
   if(transfer.error||!transfer.data)redirect(`/app/${p.company_id}/${p.branch_id}/stock/transfers?notice=advance`);
   const {error}=await supabase.rpc('advance_stock_transfer',{p_id:p.transfer_id,p_action:p.action});
-  if(error)redirect(`/app/${p.company_id}/${p.branch_id}/stock/transfers?notice=advance`);
+  if(error)redirect(`/app/${p.company_id}/${p.branch_id}/stock/transfers?notice=${error.message.includes('lot date')?'lot':'advance'}`);
   revalidatePath(`/app/${p.company_id}/${p.branch_id}/stock`);
   revalidatePath(`/app/${p.company_id}/${p.branch_id}/stock/transfers`);
 }
