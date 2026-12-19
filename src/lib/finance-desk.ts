@@ -35,6 +35,7 @@ export type Card={payment:string;sale:string;method:Method;reference:string;prov
 export type Plan=Named&{method:Method;fee_bps:number;delay_days:number;preferred:boolean};
 export type FinanceData={
   today:string;month:string;accounts:Account[];count?:number;entries?:Entry[];cardCount?:number;cards?:Card[];plans?:Plan[];
+  ages?:Record<number,{count:number;amount:number}>;
   deposits?:{id:string;reference:string;part:number;gross:number;actual:number;expected:number;account:string;at:string;reason:string|null}[];
   draws?:{id:string;created:string;account:string;partner:string;amount:number;reason:string;reversed:boolean}[];
   sessions?:(Named&{closed_at:string;expected:number;counted:number;variance:number;reason:string|null})[];

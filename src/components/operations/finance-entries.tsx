@@ -259,14 +259,19 @@ export function FinanceEntries(tools:FinanceTools){
   const path=basePath(scope)+'/finance/desk';
   const [checked,choose]=useState<string[]>([]);
   const entries=data.entries||[],selected=entries.filter(e=>checked.includes(e.id)&&e.status==='open');
-  const total=selected.reduce((v,e)=>v+balance(e),0);
-  const toggle=(id:string,yes:boolean)=>choose(yes?[...checked,id]:checked.filter(v=>v!==id));
+  const [prepay,includeFuture]=useState(false);
+  const pick=(ids:string[])=>{choose(ids);includeFuture(false)};
+  const installment=(e:Entry)=>e.late||e.schedule[0]?.remaining||balance(e);
+  const hasFuture=selected.some(e=>installment(e)<balance(e));
+  const toSettle=(e:Entry)=>prepay?balance(e):installment(e);
+  const total=selected.reduce((v,e)=>v+toSettle(e),0);
+  const toggle=(id:string,yes:boolean)=>pick(yes?[...checked,id]:checked.filter(v=>v!==id));
   const batch=askForm(f=>{
     if(!selected.length)return;
     const kind=selected[0].kind;
-    op.run('settle',{kind,account:value(f,'account'),rows:selected.map(e=>rowFor(e))},'Baixa em lote concluída.',
-      kinds[kind]+' o saldo integral de '+selected.length+' título(s), total de '+money(total)+'? Inclui as parcelas futuras dos acordos selecionados.',
-      ()=>choose([]));
+    op.run('settle',{kind,account:value(f,'account'),rows:selected.map(e=>rowFor(e,toSettle(e)))},'Baixa em lote concluída.',
+      kinds[kind]+' '+selected.length+' título(s), total de '+money(total)+'?'+(hasFuture&&prepay?' Inclui o saldo integral dos acordos selecionados.':''),
+      ()=>pick([]));
   });
   return <section className="hub-panel" id="titulos">
     <div className="hub-head"><h2>{calendar?'Vencimentos':late?'Clientes em atraso':entry?'Detalhes do título':'Contas'} · {data.count||0}</h2>
@@ -288,12 +293,9 @@ export function FinanceEntries(tools:FinanceTools){
       <div className="hub-head"><SavedFilters scope={scope} path={path} query={makeQuery({...filter,page:1})}/>
         <Link className="hub-link" href={path+'?tab='+tab}>Limpar filtros</Link></div>
       {late&&<div className="ops-facts">{[[1,7],[8,30],[31,60],[61,Infinity]].map(([min,max])=>{
-        const group=entries.filter(e=>{
-          const days=(Date.parse(data.today)-Date.parse(e.due!))/86400000;
-          return days>=min&&days<=max;
-        });
+        const group=data.ages?.[min];
         return <div key={min}><small>{isFinite(max)?min+' a '+max+' dias':'Mais de 60 dias'}</small>
-          <strong>{money(group.reduce((v,e)=>v+e.late,0))}</strong><small>{group.length} nesta página</small></div>;
+          <strong>{money(group?.amount||0)}</strong><small>{group?.count||0} parcela(s) em todo o filtro</small></div>;
       })}</div>}
       <AccountForm op={op}/>
       <div className="hub-head"><small>Selecione títulos da mesma operação para confirmar em grupo.</small>
@@ -301,13 +303,17 @@ export function FinanceEntries(tools:FinanceTools){
           {(['expense','income'] as const).map(k=>{
             const group=entries.filter(e=>e.kind===k&&e.status==='open');
             return group.length>0&&<button type="button" key={k} className="secondary"
-              onClick={()=>choose(group.every(e=>checked.includes(e.id))?[]:group.map(e=>e.id))}>
+              onClick={()=>pick(group.every(e=>checked.includes(e.id))?[]:group.map(e=>e.id))}>
               {group.every(e=>checked.includes(e.id))?'Limpar seleção':'Selecionar a '+kinds[k].toLowerCase()}</button>;
           })}
         </div>
       </div>
       {selected.length>0&&<form className="hub-row ops-selected" onSubmit={batch}>
         <strong>{selected.length} título(s) · {money(total)}</strong>
+        {hasFuture&&<div>
+          <small>Nos acordos, a baixa cobre as parcelas atrasadas ou a próxima, quando em dia.</small>
+          <label className="ops-check"><input type="checkbox" checked={prepay} onChange={e=>includeFuture(e.target.checked)}/>Quitar também o restante dos acordos</label>
+        </div>}
         <AccountSelect accounts={data.accounts} label="Conta para a baixa em lote"/>
         <button disabled={op.pending}>Baixar em lote</button>
       </form>}

@@ -22,9 +22,9 @@ begin
     order by a.name),'[]') into v_accounts from public.financial_accounts a where a.company_id=co and a.branch_id=br
     and a.active and coalesce(a.pos_method,'') not in ('credit_card','debit_card','voucher');
   if v_tab in ('entries','late','calendar') or v_id is not null then
-    with due_totals as (
+    with dues as materialized (select * from public.open_dues(co,br)), due_totals as (
       select entry_id,sum(amount) filter(where due=v_day) as chosen,
-        sum(amount) filter(where due<v_today) as late from public.open_dues(co,br) group by entry_id
+        sum(amount) filter(where due<v_today) as late from dues group by entry_id
     ), matches as (
       select e.id,e.kind,e.description,e.status,e.due_at as due,e.amount_cents as amount,e.paid_cents as paid,
         e.counterparty,e.category,e.customer_id,c.name as customer,c.phone,e.source_kind as source,
@@ -47,6 +47,11 @@ begin
           when v_view='all' then true else e.status::text=v_view end))
     ), filtered as (
       select * from matches where v_day is null or selected is not null
+    ), ages as (
+      select case when v_today-u.due<=7 then 1 when v_today-u.due<=30 then 8
+        when v_today-u.due<=60 then 31 else 61 end as lower_bound,
+        count(*) as count,sum(u.amount) as amount
+      from filtered t join dues u on u.entry_id=t.id where v_tab='late' and u.due<v_today group by 1
     ), selected as (
       select * from filtered order by (status='open') desc,due nulls last,id limit v_size offset (v_page-1)*v_size
     ), items as (
@@ -62,6 +67,7 @@ begin
       from selected s
     )
     select jsonb_build_object('count',(select count(*) from filtered),
+      'ages',coalesce((select jsonb_object_agg(lower_bound,jsonb_build_object('count',count,'amount',amount)) from ages),'{}'),
       'entries',coalesce((select jsonb_agg(to_jsonb(i) order by (status='open') desc,due nulls last,id) from items i),'[]'))
       into v_result;
   elsif v_tab='profit' then
