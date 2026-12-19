@@ -7,7 +7,7 @@ import {requestCoverage} from '@/app/coverage-actions';
 import {ExportCsvButton} from '@/components/export-csv-button';
 import {formatMoney} from '@/lib/money';
 
-type Row={id:string;name:string;sku:string|null;unit:string;on_hand:number;pending:number;ordered:number;
+type Row={id:string;name:string;sku:string|null;unit:string;on_hand:number;available:number;expired:number;pending:number;ordered:number;
   sold:number;daily:number;days_left:number|null;trigger_level:number;target:number;capped:boolean;suggested:number;estimated_cents:number|null};
 type Options={history:number;lead:number;safety:number;cycle:number;co:string;br:string};
 const quantity=(n:number)=>n.toLocaleString('pt-BR',{maximumFractionDigits:4});
@@ -36,9 +36,9 @@ export function CoverageList({items,options,page}:{items:Row[];options:Options;p
   return <section className="hub-panel">
     <div className="hub-head"><h2>Produtos da página {page}</h2>
       {items.length>0&&<ExportCsvButton filename={`reposicao-pagina-${page}.csv`}
-        rows={[['Código','Produto','Unidade','Vendas líquidas','Média diária','Saldo','Cobertura em dias',
+        rows={[['Código','Produto','Unidade','Vendas líquidas','Média diária','Saldo','Disponível','Cobertura em dias',
           'Pendentes','Já pedidos','Ponto','Alvo','Sugerido','Custo estimado em centavos'],
-          ...items.map(r=>[r.sku,r.name,r.unit,r.sold,r.daily,r.on_hand,r.days_left,r.pending,r.ordered,
+          ...items.map(r=>[r.sku,r.name,r.unit,r.sold,r.daily,r.on_hand,r.available,r.days_left,r.pending,r.ordered,
             r.trigger_level,r.target,r.suggested,r.estimated_cents])]}/>}</div>
     {status.error&&<div className="hub-status" role="alert">{status.error}</div>}
     {status.message&&<div className="hub-status" role="status">{status.message}</div>}
@@ -47,6 +47,7 @@ export function CoverageList({items,options,page}:{items:Row[];options:Options;p
       <div>
         <Link className="hub-link" href={base+'/products/'+r.id}>{r.name} · {r.sku||r.unit}</Link>
         <p>Saldo de {quantity(r.on_hand)} {r.unit} · {r.days_left===null?'sem vendas líquidas':quantity(r.days_left)+' dias de cobertura'}</p>
+        {r.expired>0&&<small className="negative">{quantity(r.expired)} vencidos · {quantity(r.available)} disponíveis para vender</small>}
         <small>{quantity(r.sold)} {r.unit} vendidos no período · média de {quantity(r.daily)} por dia</small>
         <small>Em aberto {quantity(r.pending)} {r.unit}, dos quais {quantity(r.ordered)} já pedidos ao fornecedor</small>
         <small>Ponto de reposição {quantity(r.trigger_level)} · alvo {quantity(r.target)}</small>

@@ -51,6 +51,7 @@ export default async function StockPage({ params, searchParams }: { params: Prom
   return <main className="stock-r21">
     <header className="stock-r21-header"><div><p>PRODUTOS / ESTOQUE</p><h1>Estoque da filial</h1><span>Saldos derivados de movimentações rastreáveis. Unidades diferentes não são somadas.</span></div><div className="flex flex-wrap gap-2">{canPurchase&&<Link href={`${base}/stock/pdf`}>PDF de estoque</Link>}<Link href={`${base}/products`}>Ver produtos</Link></div></header>
     <nav className="stock-r21-actions" aria-label="Operações de estoque">
+      {['owner','admin','manager'].includes(membership.role)&&<Link href={base+'/stock/desk'}><Boxes size={18}/> Central de estoque</Link>}
       <Link href={`${base}/stock/movements`}><ArrowRightLeft size={18}/> Movimentações</Link>
       <Link href={`${base}/stock/inventory`}><ClipboardCheck size={18}/> Inventário</Link>
       <Link href={`${base}/stock/transfers`}><Boxes size={18}/> Transferências</Link>

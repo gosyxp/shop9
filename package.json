@@ -39,6 +39,7 @@
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.57.0",
     "@zxing/library": "0.21.3",
+    "fflate": "0.8.4",
     "lucide-react": "^0.468.0",
     "next": "16.4.6",
     "pdf-lib": "^1.17.1",
