@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node scripts/run-checks.mjs",
     "test:native": "node scripts/test-native-local.mjs",
+    "test:upgrade": "node scripts/test-native-local.mjs --upgrade",
     "test:lan": "node scripts/test-lan-gateway.mjs",
     "test:http": "node scripts/test-http-demo.mjs",
     "test:ui": "node scripts/test-http-demo.mjs --browser",
