@@ -165,6 +165,8 @@ export async function checkDemoBrowser(origin,links){
     await wait('0 pendente(s)');
     assert.ok(await button('Sincronizar vendas').isDisabled());
     console.log('Atendimento, identificação no caixa e sincronização da fila móvel conferidos.');
+    const {checkOperations}=await import('./check-operations-browser.mjs');
+    await checkOperations({page,open,button,wait,fits,download});
     assert.deepEqual(errors,[]);
     console.log('Venda rápida, comissão, título e liquidação conferidos.');
   }finally{

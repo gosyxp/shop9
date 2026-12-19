@@ -109,7 +109,7 @@ export default async function Dashboard({params,searchParams}:Props){
   const periodLabel=chosen[0]===chosen[1]?formatDay(chosen[0]):`${formatDay(chosen[0])} a ${formatDay(chosen[1])}`;
   return <main className="premium-dashboard">
     <header className="premium-dashboard-controls">
-      <div className="dashboard-heading"><h1>Visão geral · {branch.name}</h1><p>{periodLabel}</p></div>
+      <div className="dashboard-heading"><h1>Visão geral · {branch.name}</h1><p>{periodLabel}</p><Link className="tr-v3-shortcut" href={base+'/overview'}>{canManage?'Meu painel · alertas e reposição':'Meu painel'} <ArrowRight size={15}/></Link></div>
       <form action={base} method="get" className="premium-period">
         <label>Período<select key={activePeriod} name="period" defaultValue={activePeriod}>
           {activePeriod==='custom'&&<option value="custom">Personalizado</option>}

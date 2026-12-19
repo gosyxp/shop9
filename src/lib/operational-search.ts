@@ -1,9 +1,9 @@
 type SearchTarget={label:string;href:string};
-type SearchContext={base:string;canManage:boolean;canSell:boolean;targets:SearchTarget[]};
+type SearchContext={base:string;canManage:boolean;canSell:boolean;targets:SearchTarget[];global?:boolean};
 
 const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
 
-export function resolveOperationalSearch(value:string,{base,canManage,canSell,targets}:SearchContext):string|null{
+export function resolveOperationalSearch(value:string,{base,canManage,canSell,targets,global}:SearchContext):string|null{
   const query=value.trim().slice(0,120);
   if(!query)return null;
   const key=normalize(query);
@@ -19,7 +19,9 @@ export function resolveOperationalSearch(value:string,{base,canManage,canSell,ta
   }
   const exact=targets.find(item=>normalize(item.label)===key);
   const partial=targets.find(item=>normalize(item.label).includes(key));
-  if(exact||partial)return (exact??partial)!.href;
+  if(exact)return exact.href;
+  if(!global&&partial)return partial.href;
   const term=/^(produto|cliente)\s+/i.test(query)?query.replace(/^(produto|cliente)\s+/i,''):query;
+  if(global)return `${base}/search?q=${encodeURIComponent(term)}`;
   return `${base}/${canSell?'commercial':'products'}?q=${encodeURIComponent(term)}`;
 }

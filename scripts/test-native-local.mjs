@@ -161,6 +161,43 @@ try {
     throw error;
   }
   console.log('PostgreSQL nativo: reenvio simultâneo, conversão simultânea e inventário com entrada concorrente conferidos.');
+
+  // V3 must also be correct with two real SQL sessions, including the case
+  // where the first response is lost while the other terminal is retrying.
+  await assert.rejects(query(concurrent,'select public.v3_practice($1,$2,true)',args),/demo only/);
+  const stock=async(client,action,body,token=randomUUID())=>(await query(client,
+    'select public.stock_operation($1,$2,$3,$4::jsonb,$5) as result',[...args,action,body,token])).result;
+  const finance=async(client,action,body,token=randomUUID())=>(await query(client,
+    'select public.finance_operation($1,$2,$3,$4::jsonb,$5) as result',[...args,action,body,token])).result;
+  async function singleWinner(requests,reason){
+    const results=await Promise.allSettled(requests);
+    assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+    assert.match(results.find(r=>r.status==='rejected').reason.message,reason);
+    return results.find(r=>r.status==='fulfilled').value;
+  }
+  const sku=await createProduct('V3-NATIVE-ONE',2);
+  const lot=await stock(reconnected,'lot',{product:sku,qty:1,lot:'ÚNICO',expires:'2099-10-10'});
+  const lose=client=>stock(client,'loss',{product:sku,qty:1,kind:'damage',lotId:lot.id,reason:'Avaria conferida'});
+  const lost=await singleWinner([lose(reconnected),lose(concurrent)],/insufficient lot/);
+  const restore=client=>stock(client,'reverse',{movement:lost.id});
+  await singleWinner([restore(reconnected),restore(concurrent)],/invalid reversal/);
+  const catalog=async()=> (await query(concurrent,"select public.stock_console($1,$2,$3::jsonb) s",
+    [...args,{product:sku}])).s.items[0];
+  assert.equal((await catalog()).on_hand,2);
+  const price=(client,price)=>stock(client,'prices',{rows:[{id:sku,old:500,price,cost:200}]});
+  await singleWinner([price(reconnected,600),price(concurrent,700)],/price changed/);
+  assert([600,700].includes((await catalog()).price));
+  const token=randomUUID(),bill={kind:'expense',description:'Teste de concorrência',due:'2030-01-31',
+    amount:923,parts:1,party:'Teste',category:'Teste'};
+  const billA=client=>finance(client,'create',{rows:[bill]},token);
+  const [x,y]=await Promise.all([billA(reconnected),billA(concurrent)]);
+  assert.deepEqual(x,y);
+  const {id:account}=await query(concurrent,"select id from financial_accounts where company_id=$1 and branch_id=$2 and kind='cash' limit 1",args);
+  const batch=client=>finance(client,'settle',{kind:'expense',account,rows:[{id:x.id,due:bill.due,amount:923,expected:923}]});
+  await singleWinner([batch(concurrent),batch(reconnected)],/entry changed/);
+  const check=await query(reconnected,"select count(*)::int n,sum(paid_cents)::int paid from financial_entries where description=$1",[bill.description]);
+  assert.deepEqual(check,{n:1,paid:923});
+  console.log('V3 em duas conexões. Lote, estorno, preços, título repetido e baixa sem duplicação conferidos.');
 } catch (error) {
   console.error(String(error.stderr || error.message).replaceAll(admin, '[redigido]').replaceAll(password,'[redigido]').slice(0,900));
   process.exitCode=1;

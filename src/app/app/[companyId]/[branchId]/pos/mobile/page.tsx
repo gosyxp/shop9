@@ -1,5 +1,6 @@
 import { demoEnabled } from '@/lib/demo-enabled';
 import Link from 'next/link';
+import {QuickButton} from '@/components/operations/quick-add';
 import { notFound } from 'next/navigation';
 import { BarChart3, Boxes, ClipboardList, Cloud, CreditCard, FileText, HandCoins, MapPin, PackageSearch, Power, RefreshCw, Settings, ShoppingCart, Store, UsersRound, Wifi } from 'lucide-react';
 import { BrandMark } from '@/components/brand-mark';
@@ -50,6 +51,9 @@ export default async function MobilePosHome({params}:{params:Promise<{companyId:
   return <MobileThemeFrame operator={user.email??'Operador'} demo={demoEnabled()}><main className="mobile-pos-home">
     <header className="mobile-header"><Link href={base} className="mobile-brand"><BrandMark size={60}/><span><strong>TR Control<sup>®</sup></strong><small>Automação Comercial</small></span></Link><div className="mobile-title"><ShoppingCart size={44}/><h1>PDV Móvel</h1>{demo&&<b>DEMO</b>}</div><div className="mobile-header-states"><span><Wifi size={32}/><small>{demo?'Demonstração':'Servidor'}<strong>{process.env.TR_CONTROL_MODE==='local'?'Online':'Sessão ativa'}</strong></small></span><span><Cloud size={33}/><small>Atendimento<strong>{visit?'Em curso':'Livre'}</strong></small></span><Link href={base} aria-label="Voltar ao painel"><Settings size={30}/></Link></div></header>
     <div className="mobile-context"><span><Store size={36}/><small>Filial<strong>{branch.name}</strong></small></span><span><Wifi size={32}/><small>Terminal<strong>Este dispositivo</strong></small></span><span><UsersRound size={34}/><small>Usuário<strong>{user.email??'Operador'}</strong></small></span></div>
+    <div className="tr-v3-mobile"><Link href={base+'/overview'}>Meu painel</Link>{canManage&&<>
+      <Link href={base+'/stock/desk?tab=scan'}>Entrada e contagem</Link><Link href={base+'/finance/desk'}>Central financeira</Link>
+      <QuickButton caption="Cadastro rápido"/></>}</div>
     <section className="mobile-tiles five" aria-label="Acesso rápido">{first.map(renderTile)}</section>
     <section className="mobile-tiles four" aria-label="Operação e gestão">{second.map(renderTile)}</section>
     <section className={canManage?"mobile-tiles four":"mobile-tiles commercial"} aria-label="Documentos comerciais">{commercial.map(renderTile)}</section>

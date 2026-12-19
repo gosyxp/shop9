@@ -132,7 +132,9 @@ begin
     when p_action='account' then v_id:=public.create_financial_account(co,br,d->>'name',d->>'kind');
     else raise exception 'invalid financial action';
   end case;
-  return public.finish_operation(p_key,coalesce(v_result,jsonb_build_object('id',coalesce(v_id,p_key))));
+  v_result:=coalesce(v_result,jsonb_build_object('id',coalesce(v_id,p_key)));
+  if e.id is not null then v_result:=v_result||jsonb_build_object('entry',e.id); end if;
+  return public.finish_operation(p_key,v_result);
 end; $$;
 revoke all on function public.finance_operation(uuid,uuid,text,jsonb,uuid) from public;
 grant execute on function public.finance_operation(uuid,uuid,text,jsonb,uuid) to authenticated;
