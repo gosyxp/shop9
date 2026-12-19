@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import {useState} from 'react';
 import {CalendarDays,BadgePercent,Store,Landmark,ReceiptText} from 'lucide-react';
-import {amount,basePath,dateBR,decimalBR,grossMargin,momentBR} from '@/lib/desk';
+import {countLabel,amount,basePath,dateBR,decimalBR,grossMargin,momentBR} from '@/lib/desk';
 import {type Card,methods,shiftMonth} from '@/lib/finance-desk';
 import {formatMoney as money,parseMoney} from '@/lib/money';
 import type {FinanceTools} from './finance-desk';
@@ -212,7 +212,8 @@ export function Profit(tools:FinanceTools){
           ['Meta atingida',t.reached==null?'Sem meta':amount(Math.round(t.reached*10)/10)+'%'],['Ponto de equilíbrio',money(t.breakEven)]]
           .map(([name,v])=><div key={name}><small>{name}</small><strong>{v}</strong></div>)}
       </div>
-      {(t.missing>0||t.uncertain>0)&&<div className="hub-note">Resultado parcial. Há {t.missing} movimento(s) sem custo e {t.uncertain} repasse(s) sem taxa definida.</div>}
+      {(t.missing>0||t.uncertain>0)&&<div className="hub-note">Resultado parcial. Há {[t.missing?countLabel(t.missing,'movimento')+' sem custo':'',
+        t.uncertain?countLabel(t.uncertain,'repasse')+' sem taxa definida':''].filter(Boolean).join(' e ')}.</div>}
       <p>O resultado considera vendas líquidas, custo vendido, receitas e despesas operacionais, juros, descontos, perdas e taxas de cartão estimadas ou confirmadas. É uma estimativa para gestão.</p>
       <form key={JSON.stringify(target)} className="hub-grid" onSubmit={askForm(f=>{
         const sales=parseMoney(value(f,'sales')),fixed=parseMoney(value(f,'fixed')),margin=parseMoney(value(f,'margin'));

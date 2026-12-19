@@ -5,7 +5,7 @@ import {useState} from 'react';
 import {FileSpreadsheet} from 'lucide-react';
 import {exportStockPage} from '@/app/stock-desk-actions';
 import {type StockItem,type StockFilter,shelf} from '@/lib/stock-desk';
-import {adjustedPrice,amount,basePath,decimalBR,grossMargin,momentBR} from '@/lib/desk';
+import {countLabel,adjustedPrice,amount,basePath,decimalBR,grossMargin,momentBR} from '@/lib/desk';
 import {lineAmountCents,formatMoney as money,parseMoney} from '@/lib/money';
 import type {StockTools} from './stock-desk';
 import {askForm,value} from './shared';
@@ -67,7 +67,7 @@ export function StockPricing(props:Props){
     if(!rows.length||rows.some(e=>e.price===null))return op.fail('Confira os preços editados antes de aplicar.');
     const below=altered.filter(e=>parseMoney(e.price)!<(e.row.purchase||0)).length;
     op.run('prices',{rows},'Preços atualizados. O histórico permite desfazer enquanto os produtos não mudarem.',
-      'Aplicar os novos preços de varejo a '+rows.length+' produto(s)?'+(below?' Atenção, '+below+' abaixo do custo.':''),()=>{set({});choose([])});
+      'Aplicar os novos preços de varejo a '+countLabel(rows.length,'produto')+'?'+(below?' Atenção, '+below+' abaixo do custo.':''),()=>{set({});choose([])});
   }
   return <>
     <section className="hub-panel">
@@ -116,7 +116,7 @@ export function StockPricing(props:Props){
     </section>
     <section className="hub-panel"><h2>Histórico de preços</h2>
       {data.prices.map(h=><article className="hub-entry" key={h.id}>
-        <div><strong>{h.count} produto(s) · {momentBR(h.created)}</strong><small>{h.mine?'Você':'Outro responsável da filial'}</small></div>
+        <div><strong>{countLabel(h.count,'produto')} · {momentBR(h.created)}</strong><small>{h.mine?'Você':'Outro responsável da filial'}</small></div>
         {h.undone?<span>Desfeito</span>:<button type="button" className="secondary" disabled={op.pending} onClick={()=>
           op.run('undoPrices',{operation:h.id},'Preços restaurados.','Restaurar os valores anteriores de todo o lote? Alterações posteriores bloqueiam o estorno.')}>Desfazer lote</button>}
       </article>)}
@@ -144,7 +144,7 @@ export function OrderSuggestions(props:Props){
     const count=new Set(selected.map(r=>r.supplier)).size;
     op.run('order',{rows:selected.map(r=>({id:r.p.id,qty:r.p.suggested,supplier:r.supplier,price:r.price}))},
       'Pedidos registrados. Confira o recebimento em Compras.',
-      'Gerar '+selected.length+' pedido(s) para '+count+' fornecedor(es) por '+money(total)+'? Nenhuma mensagem será enviada.',
+      'Gerar '+countLabel(selected.length,'pedido')+' para '+countLabel(count,'fornecedor','fornecedores')+' por '+money(total)+'? Nenhuma mensagem será enviada.',
       ()=>{choose([]);set({})});
   }
   return <section className="hub-panel">
@@ -173,7 +173,7 @@ export function OrderSuggestions(props:Props){
         <strong>{money(line)}</strong>
       </div>)}
     </section>)}
-    <div className="hub-head"><strong>{selected.length} selecionados · {money(total)}</strong>
+    <div className="hub-head"><strong>{countLabel(selected.length,'item selecionado','itens selecionados')} · {money(total)}</strong>
       <button disabled={!selected.length||op.pending} onClick={order}>Gerar pedidos de compra</button></div>
   </section>;
 }

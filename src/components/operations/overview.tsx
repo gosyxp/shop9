@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import {Bell,History,ShoppingBasket,Star,ArrowRight,LayoutDashboard,Settings2,CheckCircle2,ClipboardList} from 'lucide-react';
 import {startPractice} from '@/app/workspace-actions';
-import {amount,basePath,dateBR,type DeskScope} from '@/lib/desk';
+import {countLabel,amount,basePath,dateBR,type DeskScope} from '@/lib/desk';
 import {formatMoney as money} from '@/lib/money';
 import type {StockData,StockItem} from '@/lib/stock-desk';
 import type {Totals} from '@/lib/finance-desk';
@@ -65,7 +65,7 @@ function Shopping({summary,base}:{summary:Summary;base:string}){
       <div><small>Cobertura de até 7 dias</small><strong>{m.short}</strong></div>
       <div><small>Estoque a custo{m.unpriced?' · parcial':''}</small><strong>{money(m.value)}</strong></div>
     </div>
-    {m.unknown>0&&<small>Há {m.unknown} produto(s) sem custo ou cotação. O total estimado considera os preços conhecidos.</small>}
+    {m.unknown>0&&<small>Há {countLabel(m.unknown,'produto')} sem custo ou cotação. O total estimado considera os preços conhecidos.</small>}
     {items.length>0?<div className="ops-shopping">{items.map(p=>
       <Link key={p.id} href={base+'/stock/desk?product='+p.id+'#comprar'}>
         <div><strong>{p.name}</strong><small>{p.available<=0?'Sem saldo disponível':p.days_left==null?'Abaixo do nível de reposição':

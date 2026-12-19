@@ -5,7 +5,7 @@ import {useState} from 'react';
 import {CalendarPlus,FileSpreadsheet,Paperclip,MessagesSquare} from 'lucide-react';
 import {exportFinancePage,readFinanceFile} from '@/app/finance-desk-actions';
 import {type Account,type Entry,type EntryDraft,type Kind,statuses,kinds,installments,entryViews,whatsappDraft} from '@/lib/finance-desk';
-import {basePath,dateBR,decimalBR,makeQuery,momentBR} from '@/lib/desk';
+import {countLabel,basePath,dateBR,decimalBR,makeQuery,momentBR} from '@/lib/desk';
 import {formatMoney as money,parseMoney} from '@/lib/money';
 import {Pager,askForm,value} from './shared';
 import {SavedFilters} from './saved-filters';
@@ -35,8 +35,8 @@ export function FinanceCreate({data,op,filter}:FinanceTools){
     const kind=value(f,'kind'),total=parseMoney(cost);
     if(!preview.length||!total)return op.fail('Informe um valor positivo, uma data válida e até 48 parcelas de pelo menos um centavo.');
     const rows=[{kind,amount:total,due,description:value(f,'description'),party:value(f,'party'),category:value(f,'category'),parts}];
-    op.run('create',{rows},'Lançamento registrado em '+parts+' parcela(s).',
-      'Registrar '+money(total)+' a '+kinds[kind as Kind].toLowerCase()+' em '+parts+' parcela(s)?',()=>{
+    op.run('create',{rows},'Lançamento registrado em '+countLabel(parts,'parcela')+'.',
+      'Registrar '+money(total)+' a '+kinds[kind as Kind].toLowerCase()+' em '+countLabel(parts,'parcela')+'?',()=>{
         node.reset();price('');split(1);select(data.today);
       });
   });
@@ -78,7 +78,7 @@ export function FinanceCreate({data,op,filter}:FinanceTools){
           <tbody>{imported.map((e,i)=><tr key={i}><td>{kinds[e.kind]}</td><td>{e.description}<small className="block">{e.party}</small></td>
             <td>{dateBR(e.due)}</td><td>{e.parts}</td><td>{money(e.amount)}</td></tr>)}</tbody></table></div>
         <button disabled={op.pending} onClick={()=>op.run('create',{rows:imported},'Importação financeira concluída.',
-          'Confirmar '+imported.length+' linha(s) e '+imported.reduce((n,i)=>n+i.parts,0)+' parcela(s)?',()=>load([]))}>Confirmar importação financeira</button>
+          'Confirmar '+countLabel(imported.length,'linha')+' e '+countLabel(imported.reduce((n,i)=>n+i.parts,0),'parcela')+'?',()=>load([]))}>Confirmar importação financeira</button>
       </>}
     </details>
   </section>;
@@ -189,7 +189,7 @@ function Renegotiate({e,tools:{data,op}}:{e:Entry;tools:FinanceTools}){
     <summary>Renegociar saldo</summary>
     <p>O saldo de {money(balance(e))} será redistribuído sem novos juros. O acordo preserva as baixas e cancela boletos de treino ainda abertos.</p>
     <form className="hub-grid" onSubmit={askForm(f=>op.run('renegotiate',{...identity(e),due,parts,reason:value(f,'reason')},
-      'Acordo registrado no calendário.','Reprogramar o saldo pendente em '+parts+' parcela(s) a partir de '+dateBR(due)+'?'))}>
+      'Acordo registrado no calendário.','Reprogramar o saldo pendente em '+countLabel(parts,'parcela')+' a partir de '+dateBR(due)+'?'))}>
       <label>Primeira data do acordo<input type="date" required min={data.today} value={due} onChange={ev=>pick(ev.target.value)}/></label>
       <label>Parcelas do acordo<input type="number" min="1" max="48" required value={parts||''} onChange={ev=>set(Number(ev.target.value))}/></label>
       <label>Motivo do acordo<input name="reason" required minLength={5} maxLength={250}/></label>
@@ -211,7 +211,7 @@ function Title({e,tools,check}:{e:Entry;tools:FinanceTools;check?:React.ReactNod
       <div><strong className={open?(income?'positive':'negative'):''}>{money(e.selected??(open?current:e.amount))}</strong>
         <small>{dateBR(filter.day||e.due)}{e.paid>0?' · Baixado '+money(e.paid):''}</small></div>
     </div>
-    {e.late>0&&<strong className="negative">{money(e.late)} em atraso há {Math.round((Date.parse(data.today)-Date.parse(e.due!))/86400000)} dia(s) desde o primeiro vencimento</strong>}
+    {e.late>0&&<strong className="negative">{money(e.late)} em atraso há {countLabel(Math.round((Date.parse(data.today)-Date.parse(e.due!))/86400000),'dia')}</strong>}
     {open&&e.schedule.length>0&&<div className="ops-chips">{e.schedule.map(p=><span key={p.part} className="hub-chip">
       {p.part}/{p.parts} · {dateBR(p.due)} · {money(p.remaining)}</span>)}</div>}
     {filter.tab==='calendar'?<Link className="hub-link" href={base+'/finance/desk?entry='+e.id}>Consultar título</Link>:<>
@@ -241,7 +241,7 @@ function Title({e,tools,check}:{e:Entry;tools:FinanceTools;check?:React.ReactNod
         <small>Registrado em {momentBR(e.created)} · {e.id}</small>
         <p>Total {money(e.amount)} · {e.source==='sale_payment'?'Venda':e.source==='purchase_receipt'?'Compra':e.source==='recurring'?'Recorrência':e.source==='sale_refund'?'Devolução':'Lançamento'}</p>
         {e.customer_id&&<Link className="hub-link" href={base+'/customers/'+e.customer_id}>Abrir cliente</Link>}
-        {e.terms.map(t=><p key={t.at}>{momentBR(t.at)} · Acordo de {money(t.amount)} em {t.parts} vez(es) desde {dateBR(t.due)} · {t.reason}</p>)}
+        {e.terms.map(t=><p key={t.at}>{momentBR(t.at)} · Acordo de {money(t.amount)} em {countLabel(t.parts,'parcela')} desde {dateBR(t.due)} · {t.reason}</p>)}
         {!open&&e.contacts.map(c=><p key={c.at}>{momentBR(c.at)} · {c.note}</p>)}
         {e.reversible&&<form className="hub-row" onSubmit={askForm(f=>op.run('cancel',{entry:e.id,amount:e.amount,paid:e.paid,reason:value(f,'reason')},
           'Título estornado com registro no histórico.','Cancelar este título e reverter todas as baixas dele? O histórico será mantido.'))}>
@@ -270,7 +270,7 @@ export function FinanceEntries(tools:FinanceTools){
     if(!selected.length)return;
     const kind=selected[0].kind;
     op.run('settle',{kind,account:value(f,'account'),rows:selected.map(e=>rowFor(e,toSettle(e)))},'Baixa em lote concluída.',
-      kinds[kind]+' '+selected.length+' título(s), total de '+money(total)+'?'+(hasFuture&&prepay?' Inclui o saldo integral dos acordos selecionados.':''),
+      kinds[kind]+' '+countLabel(selected.length,'título')+', total de '+money(total)+'?'+(hasFuture&&prepay?' Inclui o saldo integral dos acordos selecionados.':''),
       ()=>pick([]));
   });
   return <section className="hub-panel" id="titulos">
@@ -295,7 +295,7 @@ export function FinanceEntries(tools:FinanceTools){
       {late&&<div className="ops-facts">{[[1,7],[8,30],[31,60],[61,Infinity]].map(([min,max])=>{
         const group=data.ages?.[min];
         return <div key={min}><small>{isFinite(max)?min+' a '+max+' dias':'Mais de 60 dias'}</small>
-          <strong>{money(group?.amount||0)}</strong><small>{group?.count||0} parcela(s) em todo o filtro</small></div>;
+          <strong>{money(group?.amount||0)}</strong><small>{countLabel(group?.count||0,'parcela')} no filtro</small></div>;
       })}</div>}
       <AccountForm op={op}/>
       <div className="hub-head"><small>Selecione títulos da mesma operação para confirmar em grupo.</small>
@@ -309,7 +309,7 @@ export function FinanceEntries(tools:FinanceTools){
         </div>
       </div>
       {selected.length>0&&<form className="hub-row ops-selected" onSubmit={batch}>
-        <strong>{selected.length} título(s) · {money(total)}</strong>
+        <strong>{countLabel(selected.length,'título')} · {money(total)}</strong>
         {hasFuture&&<div>
           <small>Nos acordos, a baixa cobre as parcelas atrasadas ou a próxima, quando em dia.</small>
           <label className="ops-check"><input type="checkbox" checked={prepay} onChange={e=>includeFuture(e.target.checked)}/>Quitar também o restante dos acordos</label>

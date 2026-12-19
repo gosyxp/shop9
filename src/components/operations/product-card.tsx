@@ -5,7 +5,7 @@ import {useState} from 'react';
 import {MapPin,Boxes,History,CalendarClock,PackageMinus,Truck} from 'lucide-react';
 import type {StockFilter,StockItem,Story} from '@/lib/stock-desk';
 import {shelf} from '@/lib/stock-desk';
-import {amount,basePath,decimalBR,dateBR,grossMargin,momentBR,parseQuantity} from '@/lib/desk';
+import {countLabel,amount,basePath,decimalBR,dateBR,grossMargin,momentBR,parseQuantity} from '@/lib/desk';
 import {formatMoney as money,parseMoney,lineAmountCents} from '@/lib/money';
 import {movementLabel} from '@/lib/stock-labels';
 import {Lookup} from './lookup';
@@ -182,11 +182,11 @@ function Kit({scope,op,row:p,story,expanded,toggle}:Detail&{expanded:boolean;tog
       op.run('kit',{product:p.id,parts:composition},'Composição salva.',composition.length?undefined:'Remover a composição? O saldo já produzido será mantido.');
     }}>Salvar composição</button>
     {prior.length>0&&!changed&&<>
-      <p>O saldo permite montar até {amount(possible)} kit(s). A validade acompanha o componente que vence primeiro, salvo se você informar uma data anterior.</p>
+      <p>O saldo permite montar até {countLabel(possible,'kit')}. A validade acompanha o componente que vence primeiro, salvo se você informar uma data anterior.</p>
       <form className="hub-grid" onSubmit={askForm((f,node)=>{
         const qty=Number(value(f,'qty'));
         op.run('assemble',{product:p.id,parts:prior,qty,lot:value(f,'lot')||undefined,expires:value(f,'expires')||undefined},
-          'Kits montados e componentes baixados.',`Montar ${qty} unidade(s) agora? Esta operação movimenta todos os componentes. Não é possível estornar apenas uma peça.`,()=>node.reset());
+          'Kits montados e componentes baixados.',`Montar ${countLabel(qty,'unidade')} agora? Esta operação movimenta todos os componentes. Não é possível estornar apenas uma peça.`,()=>node.reset());
       })}>
         <label>Quantidade de kits<input name="qty" required type="number" min="1" max={possible} defaultValue={1}/></label>
         <label>Lote do kit (opcional)<input name="lot" maxLength={64}/></label>

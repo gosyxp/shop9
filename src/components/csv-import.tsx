@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {useMemo,useState} from 'react';
 import {importProductsBatch} from '@/app/import-actions';
 import {catalogReview,columns,fields,guessMapping,parseCsv,type Mapping} from '@/lib/stock-sheet';
-import {amount,dateBR} from '@/lib/desk';
+import {countLabel,amount,dateBR} from '@/lib/desk';
 import {formatMoney as money} from '@/lib/money';
 import {operationId} from './operations/shared';
 
@@ -35,7 +35,7 @@ export function CsvImport({companyId,branchId}:{companyId:string;branchId:string
   }
   async function submit(){
     if(!file||busy||complete||issues.length||!products.length)return;
-    if(!window.confirm('Cadastrar '+(products.length-done)+' produto(s) nesta filial? Os saldos iniciais serão registrados no estoque sem gerar contas a pagar.'))return;
+    if(!window.confirm('Cadastrar '+countLabel(products.length-done,'produto')+' nesta filial? Os saldos iniciais serão registrados no estoque sem gerar contas a pagar.'))return;
     wait(true);fail('');
     try{
       for(let i=done;i<products.length;i+=500){
@@ -81,7 +81,7 @@ export function CsvImport({companyId,branchId}:{companyId:string;branchId:string
       </section>
       <section className={card+' overflow-hidden'}>
         <h2 className="font-semibold">Pré-visualização · {products.length} linhas</h2>
-        <p className="my-3 text-sm">{opening.length} produto(s) com saldo inicial · {products.filter(p=>p.lot).length} com lote.
+        <p className="my-3 text-sm">{countLabel(opening.length,'produto')} com saldo inicial · {products.filter(p=>p.lot).length} com lote.
           {!!below.length&&<> Confira {below.length} com preço abaixo do custo.</>}</p>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -95,7 +95,7 @@ export function CsvImport({companyId,branchId}:{companyId:string;branchId:string
           </table>
         </div>
         {issues.length>0&&<div role="alert" className="mt-4 rounded-xl bg-[#fff1f2] p-4 text-xs text-[#b42318]">
-          {issues.slice(0,10).map((issue,i)=><p key={i}>{issue}</p>)}{issues.length>10&&<p>Mais {issues.length-10} erro(s).</p>}
+          {issues.slice(0,10).map((issue,i)=><p key={i}>{issue}</p>)}{issues.length>10&&<p>Mais {countLabel(issues.length-10,'erro')}.</p>}
         </div>}
         <button type="button" disabled={busy||issues.length>0} onClick={submit}
           className="mt-5 rounded-xl bg-[#0065D1] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">
@@ -105,7 +105,7 @@ export function CsvImport({companyId,branchId}:{companyId:string;branchId:string
     </>}
     {error&&<p role="alert" className="text-sm font-semibold text-[#b42318]">{error}</p>}
     {done>0&&<div role="status" className={card}>
-      <b>{done} de {products.length} produtos importados.</b>
+      <b>{done} de {countLabel(products.length,'produto importado','produtos importados')}.</b>
       <Link className="ml-3 inline-block text-sm underline" href={`/app/${companyId}/${branchId}/stock/desk`}>Conferir no estoque</Link>
     </div>}
   </div>;

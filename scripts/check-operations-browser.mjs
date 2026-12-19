@@ -74,6 +74,7 @@ export async function checkOperations({page,open,button,wait,fits,download,origi
   await button('Desfazer lote').first().click();await status('Preços restaurados');
   await open('/stock/desk?tab=buy');
   await field(/Mix de frutas · treino V3/).first().check();
+  await wait(/1 item selecionado · R\$\s*106,20/);
   await button('Gerar pedidos de compra').click();
   await status(/pedido/i);
   await open('/stock/desk?tab=scan');
@@ -113,10 +114,10 @@ export async function checkOperations({page,open,button,wait,fits,download,origi
   assert.equal(contents[1][2],'0012345678905');assert.equal(contents[1][6],'12');
   await page.locator('input[type=file][accept*="xlsx"]').setInputFiles({name:'estoque.xlsx',
     mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:catalog});
-  await wait(/1 produto\(s\) com saldo inicial/);
+  await wait(/1 produto com saldo inicial/);
   await fits();
   await button('Confirmar importação').click();
-  await wait(/1 de 1 produtos importados/);
+  await wait(/1 de 1 produto importado/);
   await open('/stock/desk?q=CAF-025');
   await link('Café 250 g').click();await wait('Ficha de estoque');
   await wait(/CAF-01/);await wait(/0012345678905/);
@@ -131,7 +132,7 @@ export async function checkOperations({page,open,button,wait,fits,download,origi
   await field('Adicionar componente').fill('V3-MIX');await button('Localizar').click();
   await field(/Consumo de Mix/).waitFor();
   await button('Salvar composição').click();await status('Composição salva');
-  await wait('O saldo permite montar até 2 kit(s).');
+  await wait('O saldo permite montar até 2 kits.');
   await button('Montar kits').click();await status('Kits montados');
   await page.locator('#lotes').getByText(/^KIT-/).first().waitFor();
   await fits();
@@ -163,7 +164,7 @@ export async function checkOperations({page,open,button,wait,fits,download,origi
   assert.equal(await page.locator('article.ops-title').count(),3);
   await wait('29/02/2032');
   await button('Selecionar a pagar').click();
-  await wait(/3 título\(s\) · R\$\s*100,01/);
+  await wait(/3 títulos · R\$\s*100,01/);
   await field(/Conta para a baixa em lote/).selectOption({index:1});
   await button('Baixar em lote').click();await status('Baixa em lote concluída.');
   await wait('Nenhum título para este filtro.');

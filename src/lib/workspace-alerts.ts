@@ -1,4 +1,4 @@
-import {amount,dateBR} from './desk.ts';
+import {amount,countLabel,dateBR} from './desk.ts';
 import type {StockData,StockItem} from './stock-desk.ts';
 import {formatMoney as money} from './money.ts';
 import type {Totals} from './finance-desk.ts';
@@ -6,7 +6,7 @@ import type {Totals} from './finance-desk.ts';
 type Priority='urgent'|'attention'|'check';
 export type Notice={title:string;body:string;href:string;priority:Priority};
 const percent=(n:number)=>amount(Math.round(n*10)/10)+'%';
-const products=(n:number)=>n===1?'1 produto':amount(n)+' produtos';
+const products=(n:number)=>countLabel(n,'produto');
 export function notices(m:StockData['metrics'],t:Totals,higher:StockItem[]){
   const list:Notice[]=[];
   const add=(priority:Priority,title:string,body:string,href:string)=>list.push({priority,title,body,href});
@@ -19,9 +19,9 @@ export function notices(m:StockData['metrics'],t:Totals,higher:StockItem[]){
     'stock/desk?view=short&sort=days');
   if(m.below)add('urgent','Preço abaixo do custo',products(m.below)+' com preço de venda inferior ao custo de aquisição. Revise as margens.',
     'stock/desk?tab=pricing&view=below');
-  if(t.discrepancies)add('urgent','Divergências de cartão',t.discrepancies+' repasse(s) com diferença entre o valor esperado e o informado.',
+  if(t.discrepancies)add('urgent','Divergências de cartão',countLabel(t.discrepancies,'repasse')+' com diferença entre o valor esperado e o informado.',
     'finance/desk?tab=cards');
-  if(t.cashIssues)add('urgent','Fechamentos com diferença',t.cashIssues+' caixa(s) aguardam conferência. Registre a justificativa.',
+  if(t.cashIssues)add('urgent','Fechamentos com diferença',countLabel(t.cashIssues,'caixa')+' para conferir. Registre a justificativa.',
     'finance/desk?tab=cash');
   if(t.overdue)add('urgent','Contas a pagar vencidas',money(t.overdue)+' em aberto. Confira antes de pagar.',
     'finance/desk?tab=entries&kind=expense&view=overdue');
@@ -50,9 +50,9 @@ export function notices(m:StockData['metrics'],t:Totals,higher:StockItem[]){
   if(t.undatedOut||t.undatedIn)add('check','Títulos sem vencimento',
     money(t.undatedOut)+' a pagar e '+money(t.undatedIn)+' a receber. Complete as datas para melhorar a projeção.',
     'finance/desk?tab=entries&view=undated');
-  if(t.uncertain)add('check','Taxas por definir',t.uncertain+' repasse(s) do mês estão sem plano de taxas. Confira os valores líquidos.',
+  if(t.uncertain)add('check','Taxas por definir',countLabel(t.uncertain,'repasse')+' do mês sem plano de taxas. Confira os valores líquidos.',
     'finance/desk?tab=cards');
-  if(t.missing)add('check','Lucro parcial',t.missing+' movimento(s) sem custo no mês. Confira os produtos e ajuste o cadastro para as próximas vendas.',
+  if(t.missing)add('check','Lucro parcial',countLabel(t.missing,'movimento')+' sem custo no mês. Confira os produtos e ajuste o cadastro para as próximas vendas.',
     'finance/desk?tab=profit');
   return list;
 }

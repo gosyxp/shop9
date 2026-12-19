@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import {useState} from 'react';
 import type {ScanMatch} from '@/lib/stock-desk';
-import {adjustedPrice,amount,basePath,decimalBR,grossMargin,parseQuantity} from '@/lib/desk';
+import {countLabel,adjustedPrice,amount,basePath,decimalBR,grossMargin,parseQuantity} from '@/lib/desk';
 import {formatMoney as money,lineAmountCents,parseMoney} from '@/lib/money';
 import type {StockTools} from './stock-desk';
 import {askForm,value,operationId} from './shared';
@@ -93,11 +93,11 @@ export function StockScanner({scope,data,op}:StockTools){
     const below=rows.filter(r=>Number(parseMoney(r.price))<Number(parseMoney(r.cost))).length;
     const extra=counting?{inventory:countId}:purchase?{supplier,due:value(f,'due')}:{reason:value(f,'reason')};
     const question=counting?'Registrar as quantidades e enviar para conferência?':purchase?
-      'Receber os produtos e gerar '+rows.length+' título(s) a pagar no total de '+money(total)+'?':
+      'Receber os produtos e gerar '+countLabel(rows.length,'título')+' a pagar no total de '+money(total)+'?':
       'Confirmar a entrada sem gerar contas a pagar?';
     op.run(mode,{rows:lines,...extra},counting?'Contagem registrada para conferência.':purchase?
       'Compra recebida e contas registradas.':'Entrada registrada no estoque.',
-      question+(!counting&&below?' Confira, '+below+' item(ns) com preço de venda abaixo do custo.':''),
+      question+(!counting&&below?' Confira '+countLabel(below,'item','itens')+' com preço de venda abaixo do custo.':''),
       result=>{
         if(purchase&&result.reference)remember({reference:result.reference,total:result.total??total});
         set([]);mark('');setCountId('');

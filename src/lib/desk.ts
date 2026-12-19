@@ -2,6 +2,7 @@ export type DeskScope={co:string;br:string;employee:string};
 export type Named={id:string;name:string};
 export type Receipt={reference?:string;confirmed?:boolean;count?:number;total?:number;id?:string;error?:string};
 export const amount=(n:number)=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:4});
+export const countLabel=(n:number,singular:string,plural=singular+'s')=>amount(n)+' '+(n===1?singular:plural);
 export const dateBR=(date:string|null)=>date?date.slice(0,10).split('-').reverse().join('/'):'Sem data';
 export const momentBR=(date:string)=>new Date(date).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
 export const decimalBR=(n:number|null)=>n==null?'':(n/100).toFixed(2).replace('.',',');

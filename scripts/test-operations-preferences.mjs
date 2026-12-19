@@ -4,6 +4,11 @@ import {resolveOperationalSearch} from '../src/lib/operational-search.ts';
 import {notices} from '../src/lib/workspace-alerts.ts';
 import {totalPosition} from '../src/lib/finance-desk.ts';
 
+import {countLabel} from '../src/lib/desk.ts';
+
+assert.equal(countLabel(1,'produto'),'1 produto');
+assert.equal(countLabel(0,'kit'),'0 kits');
+assert.equal(countLabel(1234,'item','itens'),'1.234 itens');
 const manager=shortcuts('manager',true),viewer=shortcuts('viewer',false),operator=shortcuts('operator',false);
 const scope={co:'c',br:'b',employee:'employee'};
 assert.notEqual(preferenceId(scope),preferenceId({...scope,employee:'other'}));
