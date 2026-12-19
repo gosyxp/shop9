@@ -4,6 +4,15 @@ import Link from 'next/link';
 import {useRef,useState,useTransition} from 'react';
 import type {DeskScope,Receipt} from '@/lib/desk';
 
+// Browsers expose getRandomValues even when a trusted store LAN uses HTTP.
+export function operationId(){
+  if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&0x0f)|0x40;
+  bytes[8]=(bytes[8]&0x3f)|0x80;
+  return Array.from(bytes,(b,i)=>([4,6,8,10].includes(i)?'-':'')+b.toString(16).padStart(2,'0')).join('');
+}
+
 export function useOperation<T extends string>(scope:DeskScope,submit:(data:unknown)=>Promise<Receipt>){
   const [status,set]=useState<{error?:string;message?:string}>({});
   const [pending,start]=useTransition();
@@ -12,7 +21,7 @@ export function useOperation<T extends string>(scope:DeskScope,submit:(data:unkn
   function run(action:T,body:unknown,message:string,question?:string,done?:(r:Receipt)=>void){
     if(lock.current||pending||(question&&!window.confirm(question)))return;
     const tag=JSON.stringify([scope.co,scope.br,action,body]);
-    const key=retry.current?.tag===tag?retry.current.key:crypto.randomUUID();
+    const key=retry.current?.tag===tag?retry.current.key:operationId();
     lock.current=true;retry.current={tag,key};set({});
     start(async()=>{
       try{

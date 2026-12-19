@@ -22,7 +22,7 @@ const areaRoutes: Record<OperationalArea,string[]> = {
   owner: [],
   seller: ['commercial','pos','pos/mobile','quotes','orders','customers','products'],
   stock: ['products','products/catalog','products/labels','stock','stock/desk','stock/inventory','stock/movements','purchases','purchases/coverage','nfe-imports'],
-  finance: ['finance','finance/control','reports'],
+  finance: ['finance','finance/desk','finance/control','reports'],
   cash: ['pos','pos/mobile','commercial','products'],
 };
 const groups: { title: string; items: Item[] }[] = [
@@ -39,7 +39,7 @@ const groups: { title: string; items: Item[] }[] = [
   ] },
   { title: 'Compras', items: [{label:'Compras e abastecimento',slug:'purchases'}, {label:'Planejar reposição',slug:'purchases/coverage'}, {label:'Leitor de notas fiscais',slug:'nfe-imports'}] },
   { title: 'Gestão', items: [
-    {label:'Financeiro',slug:'finance',icon:CircleDollarSign}, {label:'Controladoria',slug:'finance/control'}, {label:'Vendedores',slug:'salespeople',icon:Users},
+    {label:'Financeiro',slug:'finance',icon:CircleDollarSign}, {label:'Central financeira',slug:'finance/desk',icon:CircleDollarSign}, {label:'Controladoria',slug:'finance/control'}, {label:'Vendedores',slug:'salespeople',icon:Users},
     {label:'Relatórios',slug:'reports'}, {label:'Documentos fiscais',slug:'fiscal'},
   ] },
 ];
@@ -116,7 +116,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
   const setAccess=(next:AccessibilityPreference)=>{setAccessibility(next);saveAccessibilityPreference(email,next);};
   const changeArea=(next:OperationalArea)=>{setArea(next);try{window.localStorage.setItem(`tr-control-area:${email}`,next);}catch{/* Session preference remains active. */}const home:Record<OperationalArea,string>={owner:base,seller:`${base}/commercial`,stock:`${base}/stock`,finance:`${base}/finance`,cash:`${base}/pos`};router.push(home[next]);};
   const searchTargets=[
-    ...(canManage?[{label:'Dashboard',href:base},{label:'Central de estoque',href:base+'/stock/desk'},{label:'Entrada por câmera',href:base+'/stock/desk?tab=scan'},{label:'Nova despesa',href:`${base}/finance#nova-despesa`},{label:'Pesquisar despesas',href:`${base}/finance#pesquisa-despesas`},{label:'Contas a pagar',href:`${base}/finance#contas`},{label:'Contas a receber',href:`${base}/finance#contas`},{label:'Financeiro',href:`${base}/finance`},{label:'Estoque',href:`${base}/stock`},{label:'Estoque baixo',href:`${base}/stock#reposicao`},{label:'Novo produto',href:`${base}/products/new`},{label:'Leitor de NF-e',href:`${base}/nfe-imports`},{label:'Compras',href:`${base}/purchases`},{label:'Relatórios',href:`${base}/reports`}]:[]),
+    ...(canManage?[{label:'Dashboard',href:base},{label:'Central de estoque',href:base+'/stock/desk'},{label:'Central financeira',href:base+'/finance/desk'},{label:'Cobranças',href:base+'/finance/desk?tab=late'},{label:'Entrada por câmera',href:base+'/stock/desk?tab=scan'},{label:'Nova despesa',href:`${base}/finance#nova-despesa`},{label:'Pesquisar despesas',href:`${base}/finance#pesquisa-despesas`},{label:'Contas a pagar',href:`${base}/finance#contas`},{label:'Contas a receber',href:`${base}/finance#contas`},{label:'Financeiro',href:`${base}/finance`},{label:'Estoque',href:`${base}/stock`},{label:'Estoque baixo',href:`${base}/stock#reposicao`},{label:'Novo produto',href:`${base}/products/new`},{label:'Leitor de NF-e',href:`${base}/nfe-imports`},{label:'Compras',href:`${base}/purchases`},{label:'Relatórios',href:`${base}/reports`}]:[]),
     ...(canSell?[{label:'Nova venda',href:`${base}/pos`},{label:'Novo orçamento',href:`${base}/quotes`},{label:'Novo pedido',href:`${base}/orders/new`},{label:'Clientes',href:`${base}/commercial#clientes`},{label:'Minhas vendas',href:`${base}/commercial#atendimentos`},{label:'Produtos',href:`${base}/products`}]:[{label:'Produtos',href:`${base}/products`}]),
   ];
   const submitSearch=(value:string)=>{const href=resolveOperationalSearch(value,{base,canManage,canSell,targets:searchTargets});if(href)router.push(href);};
@@ -159,6 +159,7 @@ export function AppShell({ companyId, branchId, companyName, branchName, email, 
       { label:'Inventário', href:`${base}/stock/inventory`, icon:Boxes, enabled:canManage },
       { label:'Central de estoque', href:base+'/stock/desk', icon:Boxes, enabled:canManage },
       { label:'Estoque', href:`${base}/stock`, icon:Boxes, enabled:canManage },
+      { label:'Central financeira', href:base+'/finance/desk', icon:CircleDollarSign, enabled:canManage },
       { label:'Financeiro', href:`${base}/finance`, icon:CircleDollarSign, enabled:canManage },
       { label:'Controladoria', href:`${base}/finance/control`, icon:BarChart3, enabled:canManage },
       { label:'Compras', href:`${base}/purchases`, icon:ShoppingCart, enabled:canManage },

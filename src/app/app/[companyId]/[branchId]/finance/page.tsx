@@ -79,6 +79,7 @@ export default async function FinancePage({params,searchParams}: {params:Promise
   const labels:Record<string,string>={open:'Em aberto',settled:'Liquidado',cancelled:'Estornado'};
   return <main className="finance-r21 space-y-6"><header><p className="text-xs font-bold uppercase tracking-[.16em] text-[#0065D1]">Tesouraria</p><h1 className="mt-2 text-3xl font-semibold tracking-[-.05em]">Gestão financeira</h1><p className="mt-2 text-sm text-[#71809a]">Lançamentos, liquidações e transferências registrados na filial.</p><a href="#pesquisa-despesas" className="mt-3 inline-flex rounded-lg border border-[#bdd3f0] bg-white px-3 py-2 text-xs font-semibold text-[#005DB8]">Pesquisar despesas</a> <a href="#contas" className="inline-flex px-3 text-xs font-semibold text-[#005DB8] underline">Lançamentos e baixas</a></header>
     <nav aria-label="Análises e cobranças" className="flex flex-wrap gap-2">
+      <Link href={'/app/'+companyId+'/'+branchId+'/finance/desk'} className="rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white">Central financeira</Link>
       {[['dre','DRE e fluxo diário'],['banco','Conciliar OFX ou CSV'],['cobrancas','Boletos'],['centros','Plano e centros de custo'],['comissoes','Fechar comissões']].map(([id,label])=>
         <Link className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-900" key={id} href={`/app/${companyId}/${branchId}/finance/control?tab=${id}`}>{label}</Link>)}
     </nav>

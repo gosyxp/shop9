@@ -4,7 +4,7 @@ create function public.branch_position(p_co uuid,p_br uuid,p_month date,p_today 
 returns jsonb language plpgsql stable set search_path='' as $$
 declare
   v_zone text:=public.company_timezone(p_co); v_next date:=(p_month+interval '1 month')::date;
-  v_report jsonb; v_sales bigint; v_other bigint; v_cost bigint; v_previous bigint; v_prior_cost numeric;
+  v_report jsonb; v_prior jsonb; v_sales bigint; v_other bigint; v_cost bigint; v_previous bigint; v_prior_cost numeric;
   v_prior_missing bigint; v_loss bigint; v_missing bigint; v_data jsonb; v_target jsonb;
 begin
   v_report:=public.management_month(p_co,p_br,p_month);
@@ -12,8 +12,11 @@ begin
   v_cost:=(v_report->>'cost')::bigint;
   select coalesce(sum(case when x.kind='income' then x.amount else -x.amount end),0)
     into v_other from jsonb_to_recordset(v_report->'groups') x(kind text,amount bigint);
-  select coalesce(sum(revenue),0),coalesce(sum(cost),0),coalesce(sum(unknown),0) into v_previous,v_prior_cost,v_prior_missing
-    from public.item_results(p_co,p_br,(p_month-interval '1 month')::date,p_month-1);
+  -- Both margins attribute returns to the month of the refund.
+  v_prior:=public.management_month(p_co,p_br,(p_month-interval '1 month')::date);
+  v_previous:=(v_prior->>'sales')::bigint-(v_prior->>'returns')::bigint;
+  v_prior_cost:=(v_prior->>'cost')::bigint;
+  v_prior_missing:=(v_prior->>'missing')::bigint;
   select coalesce(sum(case when m.kind='reversal' then -m.total_cost_cents else m.total_cost_cents end),0),
       count(*) filter(where m.total_cost_cents is null)
     into v_loss,v_missing from public.stock_movements m left join public.stock_movements r on m.reversal_of=r.id

@@ -6,14 +6,14 @@ import type {ScanMatch} from '@/lib/stock-desk';
 import {amount,basePath,decimalBR,parseQuantity} from '@/lib/desk';
 import {formatMoney as money,lineAmountCents,parseMoney} from '@/lib/money';
 import type {StockTools} from './stock-desk';
-import {askForm,value} from './shared';
+import {askForm,value,operationId} from './shared';
 import {Lookup} from './lookup';
 
 type Row={match:ScanMatch|null;key:string;qty:string;cost:string;lot:string;expires:string;name:string;
   sku:string;barcode:string;unit:string;price:string};
 type Mode='receive'|'intake'|'count';
 const modes:Record<Mode,string>={receive:'Receber compra',intake:'Ajuste de entrada',count:'Contar inventário'};
-const blank=(match:ScanMatch|null=null,code=''):Row=>({match,key:crypto.randomUUID(),qty:'1',
+const blank=(match:ScanMatch|null=null,code=''):Row=>({match,key:operationId(),qty:'1',
   cost:decimalBR(match?.cost??null),lot:'',expires:'',name:match?.name||'',sku:match?.sku||code.slice(0,80),
   barcode:match?.barcode||(/^\d{8,14}$/.test(code)?code:''),unit:match?.unit||'UN',price:decimalBR(match?.price??null)});
 export function SupplierForm({op,onAdd}:{op:StockTools['op'];onAdd?:(id:string)=>void}){

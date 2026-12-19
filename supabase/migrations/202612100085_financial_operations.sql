@@ -10,6 +10,7 @@ begin
     for r in select * from jsonb_to_recordset(v_rows) x(kind public.financial_kind,description text,
         amount bigint,due date,party text,category text,parts int) loop
       if r.due is null or not isfinite(r.due) or r.amount is null or r.amount not between 1 and 99999999999
+        or r.due<date '1900-01-01' or r.due+(r.parts-1)*interval '1 month'>date '2200-12-31'
         or r.parts is null or r.parts not between 1 and 48 or r.amount<r.parts or v_count+r.parts>500
         then raise exception 'invalid instalments'; end if;
       v_id:=public.create_financial_entry(p_co,p_br,r.kind,r.description,r.amount,r.due,r.party,r.category,r.parts,gen_random_uuid());
@@ -88,7 +89,8 @@ begin
     when p_action in ('create','settle') then v_result:=public.finance_batches(co,br,p_action,d);
     when p_action='renegotiate' then
       v_due:=(d->>'due')::date;
-      if v_due is null or v_due<v_day or not isfinite(v_due) then raise exception 'invalid agreement date'; end if;
+      if v_due is null or v_due<v_day or not isfinite(v_due) or
+        v_due+((d->>'parts')::int-1)*interval '1 month'>date '2200-12-31' then raise exception 'invalid agreement date'; end if;
       insert into public.debt_agreements(id,entry_id,principal,paid_before,first_due,parts,reason)
         values(p_key,e.id,e.amount_cents-e.paid_cents,e.paid_cents,v_due,(d->>'parts')::int,trim(d->>'reason'));
       update public.financial_entries set due_at=v_due where id=e.id;
@@ -96,7 +98,7 @@ begin
         where entry_id=e.id and provider='tr-control-simulation' and status='issued';
     when p_action='due' then
       v_due:=(d->>'due')::date;
-      if v_due is null or not isfinite(v_due) or exists(select 1 from public.debt_agreements where entry_id=e.id)
+      if v_due is null or v_due not between date '1900-01-01' and date '2200-12-31' or exists(select 1 from public.debt_agreements where entry_id=e.id)
         then raise exception 'agreement exists'; end if;
       update public.financial_entries set due_at=v_due where id=e.id;
     when p_action='contact' then

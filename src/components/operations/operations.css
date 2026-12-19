@@ -78,3 +78,55 @@
 }
 @media(max-width:380px){.ops .ops-cards{grid-template-columns:minmax(0,1fr)}}
 @media print{.ops .ops-search,.ops .ops-filters,.ops .ops-status{display:none}.ops a{text-decoration:none}}
+
+/* Dates stay in a seven-column grid, switching to counts on small screens. */
+.ops .ops-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.42rem}
+.ops .ops-calendar>strong{text-align:center;color:var(--muted);font-size:.93rem}
+.ops .ops-calendar>a{display:flex;flex-direction:column;gap:.32rem;border:1px solid var(--line);
+ border-radius:.68rem;min-height:6.5rem;padding:.65rem;background:var(--area);color:var(--ink)}
+.ops .ops-calendar>a:is([data-active=true],:hover){background:var(--tint);text-decoration:none;border-color:var(--accent)}
+.ops .ops-calendar>a[aria-current=date]{box-shadow:0 0 0 2px var(--accent)}
+.ops .ops-calendar>a[data-today=true] b{color:var(--action);text-decoration:underline;text-underline-offset:.2rem}
+.ops .ops-calendar>a small{overflow-wrap:anywhere;font-size:.875rem}
+.ops .ops-day-tally{display:none}
+.ops .ops-period{justify-content:flex-end}
+.ops .ops-title{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:.5rem .8rem;padding:1rem;border:1px solid var(--line);border-radius:.8rem}
+.ops .ops-title>div,.ops .ops-title>strong,.ops .ops-title>details[open],.ops .ops-title>a,.ops .ops-title>form,.ops .ops-title>small{grid-column:1/-1}
+.ops .ops-title>.hub-head>div{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.ops .ops-title>.hub-head>div:first-child{flex:1 1 13rem}
+.ops .ops-title>.hub-head small{display:block;margin-top:.28rem}
+.ops .ops-title>.hub-head{padding-bottom:.75rem;border-bottom:1px solid var(--line)}
+.ops .ops-title .ops-select-entry{margin-right:.55rem;vertical-align:middle}
+.ops :is(.ops-title,.ops-filters) summary{font-size:.92rem}
+.ops .ops-selected{padding:.9rem;background:var(--tint);border-radius:.8rem;justify-content:space-between;align-items:center}
+.ops .ops-selected select{max-width:min(100%,18rem)}
+.ops .ops-preview{max-height:20rem}
+.ops .ops-title textarea{font-size:1rem;font-weight:450;line-height:1.5;background:var(--area);color:var(--ink);
+ border:1px solid var(--line);border-radius:.65rem;padding:1rem;resize:vertical;min-height:8rem}
+.ops .ops-progress{border:0;border-radius:.35rem;height:.8rem;width:100%;overflow:hidden;accent-color:var(--accent);background:var(--line)}
+.ops .ops-progress::-webkit-progress-bar{background:var(--line)}
+.ops .ops-progress::-webkit-progress-value{background:var(--accent)}
+.ops .ops-progress::-moz-progress-bar{background:var(--accent)}
+.ops .ledger-chart{gap:2px}
+.ops .ledger-chart button{overflow:visible}
+.ops .hub-note.negative{border-left:4px solid var(--bad);color:var(--bad)}
+.ops .hub-metric:first-child strong.negative{color:#ffc9be}
+@media(max-width:1120px){
+  .ops .ops-title{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ops .ops-calendar>a{min-height:4.4rem;align-items:center}
+  .ops .ops-calendar>a small{display:none}
+  .ops .ops-day-tally{display:block;color:var(--action);font-size:.875rem;font-weight:700}
+}
+@media(max-width:695px){
+  .ops .ops-title{grid-template-columns:minmax(0,1fr);padding:.8rem}
+  .ops .ops-calendar{gap:.25rem}
+  .ops .ops-calendar>a{gap:.08rem;padding:.4rem .05rem;min-height:3.4rem;border-radius:.35rem}
+  .ops .ops-calendar>strong{font-size:.83rem}
+  .ops .ops-period{justify-content:flex-start}
+  .ops .ledger-chart{gap:1px}
+  .ops .ops-selected select{max-width:100%}
+  .ops .hub-tabs a{flex-wrap:nowrap}
+  .tr-control-ledger.ops .hub-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tr-control-ledger.ops .hub-tabs a{flex-wrap:nowrap}
+}
+@media(max-width:380px){.ops .hub-tabs a svg{display:none}.ops .ops-facts>div{padding:.62rem}}
