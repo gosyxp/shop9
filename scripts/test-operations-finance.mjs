@@ -104,6 +104,12 @@ try{
   const afterCharge=await basic();
   assert.equal(afterCharge.available,available);assert.equal(afterCharge.cards,1896);
   assert.equal(afterCharge.fees,64);
+  assert.equal(afterCharge.statement,undefined);
+  const statement=async()=>(await one('select finance_position($1,$2,null,false,true) r',co,br)).r.branches[0].statement;
+  const dre=await statement();
+  assert.equal(dre.fees,64);assert.equal(dre.profit,afterCharge.profit);
+  assert.equal(dre.profit,dre.sales-dre.returns-dre.cost-dre.fees-dre.loss+dre.interest+
+    dre.groups.reduce((n,g)=>n+(g.kind==='income'?g.amount:-g.amount),0));
   const overview=(await one("select finance_titanium_overview($1,$2,current_date,current_date) r",co,br)).r;
   assert.equal(overview.available_cents,available);
   assert.equal(overview.pending_cards_cents,1896);
@@ -123,6 +129,7 @@ try{
   assert.equal(await accountBalance(bank),630);
   const firstDeposit=await basic();assert.equal(firstDeposit.available,available+630);
   assert.equal(firstDeposit.cards,1263);
+  assert.equal((await statement()).fees,67);assert.equal(firstDeposit.profit,dre.profit-3);
   await assert.rejects(deposit(schedule[0]),/agenda changed/);
   await assert.rejects(op('assign',{payment:card,plan:updated.id}),/plan unavailable/);
   await refund(card);

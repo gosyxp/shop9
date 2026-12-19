@@ -190,6 +190,9 @@ export async function checkOperations({page,open,button,wait,fits,download}){
   await cards();
   await wait(/Parcela 2 de 2/);await wait(/Taxa de adiantamento do teste/);
   assert.equal(await firstPart.count(),0);
+  await open('/finance/control?tab=dre');
+  await wait('Perdas, avarias e vencimentos');
+  await wait('Taxas de cartão');
   console.log('Financeiro V3. Parcelas, lote, atraso, comprovante, acordo, baixa parcial, estorno, Excel e repasse divergente conferidos.');
 
   for(const width of [1440,1024,768,390,320]){

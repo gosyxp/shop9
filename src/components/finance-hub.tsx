@@ -8,7 +8,7 @@ import {ExportCsvButton} from '@/components/export-csv-button';
 import {demoBatch,matchCandidates,parseStatement,readDemoBatch,type StatementLine,type Transaction,type Slip} from '@/lib/bank-files';
 
 type Seller={seller_id:string;seller_name:string;net_cents:number;goal_cents:number;commission_estimated_cents:number;booked:number;settled:number};
-type Report={sales:number;returns:number;cost:number;missing:number;interest:number;opening:number;
+type Report={loss:number;fees:number;uncertain:number;profit:number;sales:number;returns:number;cost:number;missing:number;interest:number;opening:number;
   days:{day:string;incoming:number;outgoing:number;actual:number}[];
   groups:{center_name:string;account_name:string;kind:string;amount:number}[];sellers:Seller[]};
 type Entry={id:string;kind:string;description:string;amount_cents:number;paid_cents:number;source_kind:string;counterparty:string|null;
@@ -35,12 +35,13 @@ function Results({report:r,month,today,path}:{path:string;report:Report;month:st
   const net=r.sales-r.returns,gross=net-r.cost;
   const income=r.groups.reduce((sum,g)=>sum+(g.kind==='income'?g.amount:0),0);
   const expenses=r.groups.reduce((sum,g)=>sum+(g.kind==='expense'?g.amount:0),0);
-  const operational=gross+income-expenses,final=operational+r.interest;
+  const operational=gross+income-expenses-r.loss,final=r.profit;
   const rows:[string,number,boolean?][]=[
     ['Vendas concluídas',r.sales],['Devoluções',-r.returns],['Vendas líquidas',net,true],
     ['Custo das mercadorias vendidas',-r.cost],['Lucro bruto',gross,true],
-    ['Outras receitas',income],['Despesas operacionais',-expenses],['Resultado operacional',operational,true],
-    ['Juros e descontos líquidos',r.interest],['Resultado gerencial',final,true]];
+    ['Outras receitas',income],['Despesas operacionais',-expenses],['Perdas, avarias e vencimentos',-r.loss],
+    ['Resultado operacional',operational,true],
+    ['Juros e descontos líquidos',r.interest],['Taxas de cartão',-r.fees],['Resultado gerencial',final,true]];
   const cash=r.days.map((d,i)=>({...d,balance:r.days.slice(0,i+1).reduce((s,m)=>s+m.actual+m.incoming-m.outgoing,r.opening)}));
   const selectedDay=cash[selected];
   const high=Math.max(0,...cash.map(d=>d.balance)),low=Math.min(0,...cash.map(d=>d.balance));
@@ -59,7 +60,8 @@ function Results({report:r,month,today,path}:{path:string;report:Report;month:st
           <ExportCsvButton rows={[[month,'Valor em centavos'],...rows.map(([name,v])=>[name,v])]} filename={`DRE-${month}.csv`}/></div>
         <table><tbody>{rows.map(([name,cents,bold])=><tr className={bold?'total':''} key={name}><td>{name}</td><td className={cents<0?'negative':bold?'positive':''}>{money(cents||0)}</td></tr>)}</tbody></table>
         {r.missing>0&&<p role="alert" className="hub-note">{r.missing} movimentos sem custo. O lucro é provisório.</p>}
-        <p>O custo entra quando a mercadoria sai. As compras para estoque e a baixa dos títulos não entram de novo. Impostos só aparecem quando lançados. Esta visão não substitui a contabilidade.</p>
+        {r.uncertain>0&&<p className="hub-note">{r.uncertain} repasse(s) sem taxa definida. O lucro é provisório.</p>}
+        <p>As taxas de cartão são estimadas até a conferência e pertencem ao mês da venda. O custo entra quando a mercadoria sai. As compras para estoque e a baixa dos títulos não entram de novo. Impostos só aparecem quando lançados. Esta visão não substitui a contabilidade.</p>
         <button className="secondary" type="button" onClick={()=>window.print()}>Imprimir resultado</button>
       </section>
       <section className="hub-panel">

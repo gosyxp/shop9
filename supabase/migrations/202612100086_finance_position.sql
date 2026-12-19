@@ -1,6 +1,6 @@
 -- A cash forecast is separate from the accrual result. In particular, do
 -- not add clearing-account balances and future card deposits together.
-create function public.branch_position(p_co uuid,p_br uuid,p_month date,p_today date)
+create function public.branch_position(p_co uuid,p_br uuid,p_month date,p_today date,p_statement boolean default false)
 returns jsonb language plpgsql stable set search_path='' as $$
 declare
   v_zone text:=public.company_timezone(p_co); v_next date:=(p_month+interval '1 month')::date;
@@ -78,11 +78,16 @@ begin
     'calendar',coalesce((select jsonb_agg(x order by day) from calendar x),'[]'),
     'forecast',coalesce((select jsonb_agg(x order by day) from projected x),'[]')
   ) into v_data from summary s cross join position a cross join fees cross join applied;
+  -- Only the monthly statement needs the full account and seller breakdown.
+  if p_statement then
+    v_data:=v_data||jsonb_build_object('statement',v_report||jsonb_build_object(
+      'loss',v_loss,'fees',v_data->'fees','uncertain',v_data->'uncertain','missing',v_data->'missing','profit',v_data->'profit'));
+  end if;
   return v_data;
 end; $$;
-revoke all on function public.branch_position(uuid,uuid,date,date) from public,authenticated;
+revoke all on function public.branch_position(uuid,uuid,date,date,boolean) from public,authenticated;
 
-create function public.finance_position(p_company_id uuid,p_branch_id uuid,p_month date,p_all boolean default false)
+create function public.finance_position(p_company_id uuid,p_branch_id uuid,p_month date,p_all boolean default false,p_statement boolean default false)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare v_day date;v_month date;v_data jsonb;
 begin
@@ -93,10 +98,10 @@ begin
   if not isfinite(v_month) or extract(day from v_month)<>1 or extract(year from v_month) not between 1900 and 2200
     then raise exception 'invalid month'; end if;
   select jsonb_build_object('today',v_day,'month',v_month,'branches',jsonb_agg(
-    public.branch_position(p_company_id,b.id,v_month,v_day) order by b.name,b.id))
+    public.branch_position(p_company_id,b.id,v_month,v_day,p_statement and not p_all) order by b.name,b.id))
     into v_data from public.branches b where b.company_id=p_company_id and b.active
     and (b.id=p_branch_id or p_all) and public.has_branch_permission(p_company_id,b.id,'finance.read');
   return v_data;
 end; $$;
-revoke all on function public.finance_position(uuid,uuid,date,boolean) from public;
-grant execute on function public.finance_position(uuid,uuid,date,boolean) to authenticated;
+revoke all on function public.finance_position(uuid,uuid,date,boolean,boolean) from public;
+grant execute on function public.finance_position(uuid,uuid,date,boolean,boolean) to authenticated;
