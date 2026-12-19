@@ -1,6 +1,8 @@
 import {strict as assert} from 'node:assert';
 import {unzipSync,zipSync,strToU8} from 'fflate';
-import {workbook,readWorkbook} from '../src/lib/workbook.ts';
+import {columns,guessMapping,catalogReview,parseCsv} from '../src/lib/stock-sheet.ts';
+import {worksheetDate} from '../src/lib/sheet-date.ts';
+import {workbook,readWorkbook,firstWorksheet} from '../src/lib/workbook.ts';
 import {financeHeaders,parseEntries} from '../src/lib/finance-sheet.ts';
 import {datesOf,installments,shiftMonth} from '../src/lib/finance-desk.ts';
 import {adjustedPrice,parseQuantity} from '../src/lib/desk.ts';
@@ -42,3 +44,30 @@ assert.throws(()=>parseEntries(sheet),/modelo/);
 assert.throws(()=>parseEntries(financeFile([item,['Receber','Mensalidade',200,'2026-02-30']])),/linha 3/);
 assert.throws(()=>parseEntries(financeFile(Array(101).fill(income))),/parcelas/);
 console.log('Parcelas, ano bissexto, vencimentos e validação de títulos do Excel conferidos.');
+
+const sorted=zipSync({...files,
+  'xl/workbook.xml':strToU8('<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
+    '<workbookPr date1904="1"/><sheets><sheet r:id="R0" state="hidden"/><sheet r:id="R3"/><sheet r:id="R1"/></sheets></workbook>'),
+  'xl/_rels/workbook.xml.rels':strToU8('<Relationships><Relationship Id="R1" Type="test/worksheet" Target="worksheets/sheet1.xml"/>'+
+    '<Relationship Id="R3" Type="test/worksheet" Target="/xl/worksheets/sheet3.xml"/></Relationships>'),
+  'xl/worksheets/sheet3.xml':strToU8('<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>Custo</t></is></c></row></sheetData></worksheet>')
+});
+assert.deepEqual(firstWorksheet(sorted),{date1904:true,rows:[['Custo']]});
+assert.equal(worksheetDate('45292'),'2024-01-01');assert.equal(worksheetDate('43830',true),'2024-01-01');
+assert.equal(worksheetDate('60'),'');assert.equal(worksheetDate('59'),'1900-02-28');
+const csv=parseCsv('nome;sku;codigo_barras;unidade;preco_venda\r\n"Café; torrado";002;000999;UN;19,90');
+const legacy=catalogReview(csv,guessMapping(csv[0]),false);
+assert.equal(legacy.products[0].barcode,'000999');assert.equal(legacy.products[0].price,1990);
+assert.equal(legacy.products[0].name,'Café; torrado');assert.equal(legacy.products[0].qty,0);
+assert.deepEqual(legacy.issues,[]);
+const headers=Object.values(columns);
+const draft=['Café 250 g','CAF-025','0012345678905','UN','16.90','11,50','12','4','20','A','03','02','CAF-01','31/12/2099'];
+const review=catalogReview([headers,draft],guessMapping(headers),false);
+assert.deepEqual(review.issues,[]);
+assert.deepEqual(review.products[0],{name:draft[0],sku:draft[1],barcode:draft[2],unit:'UN',price:1690,cost:1150,qty:12,
+  minimum:4,maximum:20,aisle:'A',shelf:'03',slot:'02',lot:'CAF-01',expires:'2099-12-31'});
+assert.equal(guessMapping(['Nome','Físico','Preço de venda']).qty,-1);
+assert.equal(catalogReview([headers,draft,draft],guessMapping(headers),false).issues.length,2);
+assert.ok(catalogReview([headers,draft.with(8,'1')],guessMapping(headers),false).issues.some(i=>i.includes('mínimo')));
+assert.ok(catalogReview([headers,draft.with(6,'0')],guessMapping(headers),false).issues.some(i=>i.includes('validade')));
+console.log('Ordem de abas, datas de Excel, CSV antigo, endereço, saldo e lote conferidos.');

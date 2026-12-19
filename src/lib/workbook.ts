@@ -65,24 +65,50 @@ function parseXml(content:Uint8Array,open:(name:string,attr:(key:string)=>string
   parser.on('doctype',()=>{throw Error('Declaração externa não permitida.')});
   parser.on('opentag',tag=>{
     if(++depth>48)throw Error('Estrutura da planilha muito profunda.');
-    open(tag.local,k=>tag.attributes[k]?.value??'');
+    open(tag.local,k=>tag.attributes[k]?.value??(k==='r:id'?
+      Object.values(tag.attributes).find(a=>a.local==='id'&&a.uri.endsWith('/relationships'))?.value:'')??'');
   });
   parser.on('text',text);parser.on('cdata',text);parser.on('closetag',tag=>{depth--;close(tag.local)});
   parser.write(strFromU8(content)).close();
 }
 export function readWorkbook(input:Uint8Array,maxRows=5000){
+  return firstWorksheet(input,maxRows).rows;
+}
+
+export function firstWorksheet(input:Uint8Array,maxRows=5000){
   if(input.byteLength>2_000_000)throw Error('Use uma planilha de até 2 MB.');
-  let entries=0,bytes=0;
-  const wanted=new Set(['xl/sharedStrings.xml','xl/worksheets/sheet1.xml']);
-  const files=unzipSync(input,{filter:f=>{
-    if(++entries>300||/vbaProject\.bin|^xl\/externalLinks\//i.test(f.name))throw Error('Use uma planilha simples, sem macros nem conexões externas.');
-    if(!wanted.has(f.name))return false;
-    bytes+=Math.max(f.originalSize,f.size);
-    if(!Number.isSafeInteger(bytes)||bytes>16_000_000)throw Error('A planilha descompactada excede 16 MB.');
-    return true;
-  }});
-  const sheet=files['xl/worksheets/sheet1.xml'],strings=files['xl/sharedStrings.xml'];
-  if(!sheet)throw Error('Confira a primeira aba do arquivo .xlsx.');
+  let bytes=0;
+  function extract(names:string[]){
+    const wanted=new Set(names),seen=new Set<string>();
+    return unzipSync(input,{filter:f=>{
+      if(seen.size>=300||/vbaProject\.bin|^xl\/externalLinks\//i.test(f.name))throw Error('Use uma planilha simples, sem macros nem conexões externas.');
+      if(seen.has(f.name))throw Error('Planilha com arquivos duplicados.');
+      seen.add(f.name);
+      if(!wanted.has(f.name))return false;
+      bytes+=Math.max(f.originalSize,f.size);
+      if(!Number.isSafeInteger(bytes)||bytes>16_000_000)throw Error('A planilha descompactada excede 16 MB.');
+      return true;
+    }});
+  }
+  // Sheet numbers do not reflect tab order after a user rearranges a workbook.
+  const book='xl/workbook.xml',links='xl/_rels/workbook.xml.rels',meta=extract([book,links]);
+  if(!meta[book]||!meta[links])throw Error('Confira a estrutura do arquivo .xlsx.');
+  const noop=()=>{};
+  let date1904=false,first='',target='';
+  parseXml(meta[book],(name,attr)=>{
+    if(name==='workbookPr')date1904=['1','true'].includes(attr('date1904'));
+    if(!first&&name==='sheet'&&(!attr('state')||attr('state')==='visible'))first=attr('r:id');
+  },noop,noop);
+  parseXml(meta[links],(name,attr)=>{
+    if(name!=='Relationship'||!first||attr('Id')!==first)return;
+    if(target||attr('TargetMode')==='External'||!attr('Type').endsWith('/worksheet'))
+      throw Error('A primeira aba visível deve ser uma planilha local.');
+    target=attr('Target').replace(/^\/xl\//,'').replace(/^\.\//,'');
+  },noop,noop);
+  if(!/^worksheets\/[^/:\\?#]+\.xml$/.test(target))throw Error('Confira a primeira aba visível do arquivo .xlsx.');
+  const files=extract(['xl/sharedStrings.xml','xl/'+target]);
+  const sheet=files['xl/'+target],strings=files['xl/sharedStrings.xml'];
+  if(!sheet)throw Error('Confira a primeira aba visível do arquivo .xlsx.');
   let current='',reading=false;
   const shared:string[]=[];
   const add=(value:string)=>{
@@ -103,6 +129,7 @@ export function readWorkbook(input:Uint8Array,maxRows=5000){
     if(name==='c'){
       const letters=attr('r').match(/^[A-Z]+/)?.[0];
       index=letters?[...letters].reduce((n,ch)=>26*n+ch.charCodeAt(0)-64,0)-1:row.length;
+      if(index<row.length)throw Error('Células repetidas ou fora de ordem.');
       if(index>=64||++cells>160000)throw Error('Use até 64 colunas e 160 mil células.');
       type=attr('t');current='';
       if(type==='e')throw Error('Remova as células com erro.');
@@ -121,5 +148,5 @@ export function readWorkbook(input:Uint8Array,maxRows=5000){
       rows.push(row);
     }
   });
-  return rows;
+  return {rows,date1904};
 }

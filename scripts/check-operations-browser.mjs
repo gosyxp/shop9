@@ -107,7 +107,20 @@ export async function checkOperations({page,open,button,wait,fits,download}){
   await button('Desfazer').first().click();await status('Estorno');
   await open('/stock/desk?tab=pricing');
   assert.ok(readWorkbook(await download(button('Exportar Excel'))).some(r=>r.includes('Código de ensaio')));
-  console.log('Estoque V3. Alertas, preços, compra, EAN-13 por vídeo sintético, liberação da câmera, foto, inventário e estorno conferidos.');
+  await open('/products/import');
+  const catalog=await download(button('Baixar modelo Excel'));
+  const contents=readWorkbook(catalog);
+  assert.equal(contents[1][2],'0012345678905');assert.equal(contents[1][6],'12');
+  await page.locator('input[type=file][accept*="xlsx"]').setInputFiles({name:'estoque.xlsx',
+    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:catalog});
+  await wait(/1 produto\(s\) com saldo inicial/);
+  await fits();
+  await button('Confirmar importação').click();
+  await wait(/1 de 1 produtos importados/);
+  await open('/stock/desk?q=CAF-025');
+  await link('Café 250 g').click();await wait('Ficha de estoque');
+  await wait(/CAF-01/);await wait(/0012345678905/);
+  console.log('Estoque V3. Alertas, preços, compra, vídeo EAN-13, liberação da câmera, foto, inventário, estorno e importação Excel conferidos.');
 
   await page.setViewportSize({width:1440,height:960});
   const entries=q=>open('/finance/desk?tab=entries&q='+encodeURIComponent(q));

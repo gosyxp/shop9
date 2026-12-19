@@ -20,6 +20,22 @@ try{
   await db.exec('set role authenticated');
   await assert.rejects(one('select * from stock_lots'),/permission denied/);
   await assert.rejects(one('select claim_operation($1,$2,$3,$4,$5)',co,br,uuid(),'forged',{}),/permission denied/);
+  const catalogKey=uuid();
+  const loadCatalog=async(rows,k=catalogKey)=>(await one('select import_stock_catalog($1,$2,$3,$4,$5) r',co,br,k,'abertura.xlsx',JSON.stringify(rows))).r;
+  const opening={name:'Café 250 g',sku:'XLS-CAFE',unit:'un',barcode:'0012345678905',price:1690,cost:1000,
+    qty:10.25,minimum:3,maximum:15,lot:'TR-09',expires:'2099-12-31',aisle:'A',shelf:'3',slot:'02'};
+  await assert.rejects(loadCatalog([opening,{...opening,sku:'XLS-B',barcode:'02',expires:null}]),/invalid product/);
+  assert.equal((await one("select id from products where sku='XLS-CAFE'")),undefined);
+  const inserted=await loadCatalog([opening]);
+  assert.equal(inserted.count,1);
+  assert.deepEqual(await loadCatalog([opening]),inserted);
+  await assert.rejects(loadCatalog([{...opening,qty:20}]),/key reused/);
+  await assert.rejects(loadCatalog([opening],uuid()),/duplicate/);
+  const xls=await one("select id,unit,sku from products where branch_id=$1 and barcode='0012345678905'",br);
+  assert.equal(xls.unit,'UN');
+  assert.equal(await qty(xls.id),10.25);
+  assert.equal(await tagged(xls.id,'TR-09'),10.25);
+  assert.deepEqual(await read("select aisle,shelf,slot from shelf_addresses where product_id=$1",xls.id),{aisle:'A',shelf:'3',slot:'02'});
   const supplier=(await op('supplier',{name:'Fazenda Modelo'})).id;
   const a=await create('A'), b=await create('B',2), kit=await create('K'), dest=await create('A',0,other);
   const first={id:a,qty:7,cost:150,lot:'A1',expires:'2050-04-01'};

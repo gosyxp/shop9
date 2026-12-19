@@ -30,6 +30,7 @@
     "test:report-pdf": "node --experimental-strip-types scripts/test-report-pdf.mjs",
     "test:crash": "node scripts/test-crash-recovery.mjs",
     "test:concurrency": "node scripts/test-concurrency.mjs",
+    "bench:operations": "node scripts/bench-operations.mjs",
     "bench:search": "node scripts/bench-search.mjs",
     "test:pwa": "node scripts/test-pwa.mjs",
     "generate:icons": "node scripts/generate-icons.mjs",
