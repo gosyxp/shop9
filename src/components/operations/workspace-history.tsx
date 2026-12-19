@@ -66,7 +66,7 @@ export function Activity({scope,history,demo,group,page}:{scope:DeskScope;histor
           {r.count!=null&&r.count>1&&<span>{amount(r.count)} itens</span>}{r.total!=null&&<strong>{formatMoney(r.total)}</strong>}
           {path&&<Link className="hub-link" href={base+path}>Consultar</Link>}
           {r.can_check&&<button className="secondary" disabled={op.pending} onClick={()=>op.run('undoPrices',{operation:r.id},
-            'Preços restaurados.','Restaurar o lote de '+momentBR(r.at)+' com '+countLabel(r.count,'produto')+'?')}>Desfazer lote</button>}
+            'Preços restaurados.','Restaurar o lote de '+momentBR(r.at)+(r.count==null?'':' com '+countLabel(r.count,'produto'))+'?')}>Desfazer lote</button>}
         </div>
       </div></article>;
     })}
