@@ -104,19 +104,25 @@ export async function confirmNfeImport(_previous:NfeState,form:FormData):Promise
   const mappings=[];
   for(const line of lines){
     const choice=String(form.get(`product:${line.id}`)??'');
+    const lot=String(form.get(`lot:${line.id}`)??'').trim();
+    const expires=String(form.get(`expires:${line.id}`)??'').trim();
+    if((lot||expires)&&(!lot||lot.length>64||!z.iso.date().safeParse(expires).success||expires<'1900-01-01'||expires>'2200-12-31'))
+      return {error:'Confira lote e validade do item '+line.number+'. Preencha os dois campos ou deixe ambos vazios.'};
+    const batch=lot?{lot,expires}:{};
     if(choice==='new'){
       const price=parseMoney(String(form.get(`price:${line.id}`)??''));
       if(price===null||price<=0)return {error:'Informe preço de venda válido para cada produto novo.'};
-      mappings.push({line_id:line.id,product_id:null,sale_price_cents:price});
+      mappings.push({...batch,line_id:line.id,product_id:null,sale_price_cents:price});
     }else if(z.uuid().safeParse(choice).success){
       const factor=String(form.get(`factor:${line.id}`)??'').trim().replace(',','.');
       if(factor&&(!/^\d{1,7}(?:\.\d{1,4})?$/.test(factor)||Number(factor)<=0||Number(factor)>1000000))
         return {error:'Informe uma conversão positiva com até quatro casas decimais.'};
-      mappings.push({line_id:line.id,product_id:choice,...(factor?{factor,confirm_unit:String(form.get(`confirm_unit:${line.id}`)??'')}:{})});}
+      mappings.push({...batch,line_id:line.id,product_id:choice,...(factor?{factor,confirm_unit:String(form.get(`confirm_unit:${line.id}`)??'')}:{})});}
     else return {error:'Escolha um produto cadastrado ou crie um novo para cada item.'};
   }
   const {error}=await supabase.rpc('receive_nfe_allocated',{p_import_id:v.import_id,p_mappings:mappings,p_authorize_payable:true});
   if(error)return {error:identityError(error.message)??(error.message.includes('sale price below cost')?'O preço de venda de produto novo deve cobrir o custo.':
+    error.message.includes('lot date conflict')?'Já existe um lote com esse código e outra validade. Confira os dados. Nenhum item foi recebido.':
     error.message.includes('inconsistent repeated supplier code')?'Há linhas com o mesmo código do fornecedor. Confira se descrevem o mesmo produto e use o mesmo vínculo ou preço de venda em todas.':
     error.message.includes('do not balance')?'As parcelas ou os ajustes não fecham com o total da NF-e.':
     error.message.includes('invalid NF-e conversion')?'Confira o fator de conversão. O saldo final aceita até quatro casas decimais.':
@@ -124,6 +130,7 @@ export async function confirmNfeImport(_previous:NfeState,form:FormData):Promise
     error.message.includes('totals require allocation')?'O total da nota ou de um item exige rateio antes de gerar a conta a pagar. Nenhum item foi recebido.':
     'Importação não concluída. Nenhum item foi recebido. Revise os vínculos e valores.')};
   const base=`/app/${v.company_id}/${v.branch_id}`;
+  revalidatePath(base+'/stock/desk');revalidatePath(base+'/finance/desk');revalidatePath(base+'/overview');
   revalidatePath(`${base}/nfe-imports`);revalidatePath(`${base}/stock`);revalidatePath(`${base}/finance`);revalidatePath(`${base}/products`);
   return {id:v.import_id,success:true};
 }

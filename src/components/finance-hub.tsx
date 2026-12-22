@@ -8,14 +8,14 @@ import {ExportCsvButton} from '@/components/export-csv-button';
 import {demoBatch,matchCandidates,parseStatement,readDemoBatch,type StatementLine,type Transaction,type Slip} from '@/lib/bank-files';
 
 type Seller={seller_id:string;seller_name:string;net_cents:number;goal_cents:number;commission_estimated_cents:number;booked:number;settled:number};
-type Report={sales:number;returns:number;cost:number;missing:number;interest:number;opening:number;
+type Report={loss:number;fees:number;uncertain:number;profit:number;sales:number;returns:number;cost:number;missing:number;interest:number;opening:number;
   days:{day:string;incoming:number;outgoing:number;actual:number}[];
   groups:{center_name:string;account_name:string;kind:string;amount:number}[];sellers:Seller[]};
 type Entry={id:string;kind:string;description:string;amount_cents:number;paid_cents:number;source_kind:string;counterparty:string|null;
   center_id:string|null;ledger_id:string|null;due_at:string|null;created_at:string};
 export type HubData={asOf:number;companyId:string;branchId:string;tab:string;month:string;today:string;demo:boolean;
   accounts:{id:string;name:string}[];dimensions:{id:string;name:string;code:string;kind:string}[];
-  entries:Entry[];report:Report;transactions:Transaction[];slips:Slip[];
+  entries:Entry[];billing:Record<string,{part:number;parts:number;amount:number}>;report:Report;transactions:Transaction[];slips:Slip[];
   attempts:{id:string;reference:string;status:string;amount_cents:number;method:string;sale_id:string|null;expires_at:string;installments:number}[]};
 type Run=(command:ControlCommand)=>Promise<boolean>;
 type Controls={data:HubData;run:Run;busy:boolean};
@@ -30,17 +30,18 @@ function download(text:string,name:string){
 function Metric({name,cents}:{name:string;cents:number}) {
   return <div className="hub-metric"><span>{name}</span><strong className={cents<0?'negative':''}>{money(cents)}</strong></div>;
 }
-function Results({report:r,month,today}:{report:Report;month:string;today:string}){
+function Results({report:r,month,today,path}:{path:string;report:Report;month:string;today:string}){
   const [selected,select]=useState(()=>Math.max(0,r.days.findIndex(d=>d.day===today))),[center,choose]=useState('');
   const net=r.sales-r.returns,gross=net-r.cost;
   const income=r.groups.reduce((sum,g)=>sum+(g.kind==='income'?g.amount:0),0);
   const expenses=r.groups.reduce((sum,g)=>sum+(g.kind==='expense'?g.amount:0),0);
-  const operational=gross+income-expenses,final=operational+r.interest;
+  const operational=gross+income-expenses-r.loss,final=r.profit;
   const rows:[string,number,boolean?][]=[
     ['Vendas concluídas',r.sales],['Devoluções',-r.returns],['Vendas líquidas',net,true],
     ['Custo das mercadorias vendidas',-r.cost],['Lucro bruto',gross,true],
-    ['Outras receitas',income],['Despesas operacionais',-expenses],['Resultado operacional',operational,true],
-    ['Juros e descontos líquidos',r.interest],['Resultado gerencial',final,true]];
+    ['Outras receitas',income],['Despesas operacionais',-expenses],['Perdas, avarias e vencimentos',-r.loss],
+    ['Resultado operacional',operational,true],
+    ['Juros e descontos líquidos',r.interest],['Taxas de cartão',-r.fees],['Resultado gerencial',final,true]];
   const cash=r.days.map((d,i)=>({...d,balance:r.days.slice(0,i+1).reduce((s,m)=>s+m.actual+m.incoming-m.outgoing,r.opening)}));
   const selectedDay=cash[selected];
   const high=Math.max(0,...cash.map(d=>d.balance)),low=Math.min(0,...cash.map(d=>d.balance));
@@ -51,7 +52,7 @@ function Results({report:r,month,today}:{report:Report;month:string;today:string
   return <>
     <section className="hub-grid">
       <Metric name="Vendas líquidas" cents={net}/><Metric name="Lucro bruto" cents={gross}/>
-      <Metric name="Resultado gerencial" cents={final}/><Metric name="Saldo previsto no fim do mês" cents={cash.at(-1)?.balance??0}/>
+      <Metric name="Resultado gerencial" cents={final}/><Metric name="Saldo contábil projetado no fim do mês" cents={cash.at(-1)?.balance??0}/>
     </section>
     <div className="hub-split">
       <section className="hub-panel">
@@ -59,13 +60,14 @@ function Results({report:r,month,today}:{report:Report;month:string;today:string
           <ExportCsvButton rows={[[month,'Valor em centavos'],...rows.map(([name,v])=>[name,v])]} filename={`DRE-${month}.csv`}/></div>
         <table><tbody>{rows.map(([name,cents,bold])=><tr className={bold?'total':''} key={name}><td>{name}</td><td className={cents<0?'negative':bold?'positive':''}>{money(cents||0)}</td></tr>)}</tbody></table>
         {r.missing>0&&<p role="alert" className="hub-note">{r.missing} movimentos sem custo. O lucro é provisório.</p>}
-        <p>O custo entra quando a mercadoria sai. As compras para estoque e a baixa dos títulos não entram de novo. Impostos só aparecem quando lançados. Esta visão não substitui a contabilidade.</p>
+        {r.uncertain>0&&<p className="hub-note">{r.uncertain} repasse(s) sem taxa definida. O lucro é provisório.</p>}
+        <p>As taxas de cartão são estimadas até a conferência e pertencem ao mês da venda. O custo entra quando a mercadoria sai. As compras para estoque e a baixa dos títulos não entram de novo. Impostos só aparecem quando lançados. Esta visão não substitui a contabilidade.</p>
         <button className="secondary" type="button" onClick={()=>window.print()}>Imprimir resultado</button>
       </section>
       <section className="hub-panel">
         <div className="hub-head"><h2>Fluxo de caixa diário</h2><ExportCsvButton filename={`Fluxo-${month}.csv`} rows={[
           ['Dia','Realizado (centavos)','A receber','A pagar','Saldo projetado'],...cash.map(d=>[d.day,d.actual,d.incoming,d.outgoing,d.balance])]}/></div>
-        <p>Saldo inicial de caixa e bancos <b>{money(r.opening)}</b>. A projeção soma movimentos registrados e títulos em aberto com vencimento no mês.</p>
+        <p>Saldo contábil inicial de caixa e bancos <b>{money(r.opening)}</b>. Inclui os lançamentos de cartão na venda e as parcelas em aberto no mês. Veja o <Link className="hub-link" href={path}>caixa disponível e a previsão de repasses</Link>.</p>
         <div className="ledger-chart" role="group" aria-label="Saldo previsto por dia">
           <div aria-hidden="true" className="ledger-zero" style={{top:axis+'%'}}/>
           {cash.map((d,i)=>{
@@ -230,10 +232,12 @@ function Billing({data:d,run,busy}:Controls){
   return <>
     <section className="hub-panel"><div className="hub-head"><h2>Boletos de demonstração</h2><BankAccount data={d} account={account} choose={choose}/></div>
       <p className="hub-note">Treinamento sem cobrança. Escolha uma conta a receber com vencimento. Nenhum dado será enviado ao banco.</p>
-      {issued.length>250?<p role="status">Há mais de 250 cobranças abertas. Liquide ou cancele títulos do lote abaixo para acessar os seguintes e emitir novos boletos.</p>:pending.map(e=><div className="hub-entry" key={e.id}><div><strong>{e.description} · {money(e.amount_cents-e.paid_cents)}</strong>
-        <small>{e.counterparty} · {day(e.due_at)}</small></div>
-        <button disabled={!e.due_at||busy} onClick={()=>void run({action:'issue',entry:e.id,slip:null,account:null,amount:e.amount_cents-e.paid_cents,key:key()})}>Gerar boleto de teste</button>
-      </div>)}
+      {issued.length>250?<p role="status">Há mais de 250 cobranças abertas. Liquide ou cancele títulos do lote abaixo para acessar os seguintes e emitir novos boletos.</p>:pending.map(e=>{
+        const next=d.billing[e.id],amount=next?.amount??e.amount_cents-e.paid_cents;
+        return <div className="hub-entry" key={e.id}><div><strong>{e.description} · {money(amount)}</strong>
+        <small>{e.counterparty} · {day(e.due_at)}{next&&` · Acordo, parcela ${next.part} de ${next.parts}`}</small></div>
+        <button disabled={!e.due_at||busy} onClick={()=>void run({action:'issue',entry:e.id,slip:null,account:null,amount,key:key()})}>Gerar boleto de teste</button>
+      </div>})}
       {!pending.length&&issued.length<=250&&<Link className="hub-link" href={base(d)+'/finance#bancos'}>Criar conta a receber com vencimento</Link>}
     </section>
     <section className="hub-panel"><h2>Cobranças abertas · {open.length}{issued.length>250?' mais próximas do vencimento':''}</h2>
@@ -284,6 +288,6 @@ export function FinanceHub({data}:{data:HubData}){
       </div>
     </section>}
     {data.tab==='centros'?<Dimensions {...props}/>:data.tab==='comissoes'?<Commissions {...props}/>:
-      data.tab==='banco'?<Statement key={data.accounts[0]?.id} {...props}/>:data.tab==='cobrancas'?<Billing key={data.accounts[0]?.id} {...props}/>:<Results key={data.month} report={data.report} month={data.month} today={data.today}/>}
+      data.tab==='banco'?<Statement key={data.accounts[0]?.id} {...props}/>:data.tab==='cobrancas'?<Billing key={data.accounts[0]?.id} {...props}/>:<Results path={base(data)+'/finance/desk'} key={data.month} report={data.report} month={data.month} today={data.today}/>}
   </>;
 }

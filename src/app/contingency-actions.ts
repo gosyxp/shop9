@@ -19,7 +19,7 @@ export async function syncCashDraft(input: unknown) {
     const reason = error?.message ?? '';
     if (reason.includes('unit changed')) return { error: 'Unidade alterada. Confira a venda com a gerência.' };
     if (reason.includes('price changed')) return { error: 'Preço alterado. Confira a venda com a gerência.' };
-    if (reason.includes('insufficient stock')) return { error: 'Estoque insuficiente. Solicite conferência.' };
+    if (reason.includes('insufficient stock')||reason.includes('expired stock')) return { error: 'Estoque insuficiente. Solicite conferência.' };
     if (reason.includes('cash session')) return { error: 'Caixa indisponível. Solicite conferência.' };
     return { error: 'Venda sem confirmação. Confira o caixa e tente novamente.' };
   }

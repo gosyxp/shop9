@@ -54,7 +54,8 @@ export default async function Transfers({params,searchParams}:{
       <p className="mt-2 text-sm text-[#71809a]">O saldo sai da origem na expedição e entra no destino no recebimento.</p>
     </header>
     {filters.notice&&<p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
-      {filters.notice==='request'?'Solicitação recusada. Confira as filiais, o código, a unidade e a quantidade.':
+      {filters.notice==='lot'?'Expedição cancelada. Há um lote com outra validade na filial de destino. Confira as fichas antes de expedir.':
+        filters.notice==='request'?'Solicitação recusada. Confira as filiais, o código, a unidade e a quantidade.':
         'Transferência recusada. Confira a etapa, o saldo e se os dois cadastros continuam ativos e equivalentes.'}
     </p>}
     {canWrite&&<section className="tr-card space-y-4 rounded-2xl border border-[#e3e9f1] bg-white p-6">

@@ -58,6 +58,9 @@ export default async function TrainingPage({params}:{params:Promise<{companyId:s
         <progress max={steps.length} value={done} aria-label="Exercícios com registros na filial"/>
         <small>Inclui os testes anteriores desta filial e, na sala, os da equipe.</small></div>
     </header>
+    <div className="hub-row"><Link className="hub-link" href={base+'/overview'}>V3 · exemplos de estoque e financeiro</Link>
+      <Link className="hub-link" href={base+'/stock/desk?tab=scan'}>Receber com a câmera</Link>
+      <Link className="hub-link" href={base+'/finance/desk?tab=entries'}>Pagar e receber</Link></div>
     {(!progress.open||empty)&&<TrainingShift company={companyId} branch={branchId} empty={empty}/>}
     <nav className="hub-row">{groups.map(({name,icon:Icon},i)=><a className="training-anchor" key={name} href={'#etapa-'+i}><Icon size={18}/>{name}</a>)}</nav>
     {groups.map(({name,steps,icon:Icon},i)=><section className="hub-panel" key={name} id={'etapa-'+i}>

@@ -2,6 +2,8 @@
 
 Use dados fictícios. A demonstração não precisa de conta Supabase. O caixa, o estoque e a tesouraria gravam operações de teste, mas nenhum cartão é debitado, nenhuma cobrança é registrada no banco e nenhuma nota é transmitida à Sefaz.
 
+Para testar reposição, lotes, compras, cartões e contas, siga também os [oito exercícios da V3](v3-estoque-financeiro.md).
+
 ## Uma conferência em dupla
 
 1. No Sites, abra **Padaria Pão da Casa**, selecione **Matriz** e use **Roteiro de testes** em Acesso rápido. Os 14 indicadores contam operações da filial, inclusive as feitas anteriormente. A abertura do roteiro não grava vendas.

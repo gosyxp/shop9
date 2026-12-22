@@ -58,11 +58,28 @@ export async function checkDemoBrowser(origin,links){
     assert.equal(await keyInput.inputValue(),key);
     assert.ok(await page.locator('label:has(input[capture])').isVisible());
     await button('Testar com esta nota').click();
+    const binding=page.getByLabel('Vínculo do item 1',{exact:true});
+    const original=await binding.inputValue();
+    await binding.selectOption('new');
+    const suggested=page.getByLabel('Preço de venda de Café',{exact:true});
+    const initialPrice=await suggested.inputValue();
+    await page.getByLabel('Margem bruta dos novos produtos (%)').fill('40');
+    await button('Aplicar margem aos novos').click();
+    assert.notEqual(await suggested.inputValue(),initialPrice);
+    await binding.selectOption(original);
+    await page.getByText(/Lote e validade/).first().click();
+    await page.getByLabel('Lote do item 1',{exact:true}).fill('NF-V3-155');
+    await page.getByLabel('Validade do item 1',{exact:true}).fill('2199-01-01');
+    await fits();
     await field('authorize_payable').check();
     await wait(/35,01/);
     await button('Confirmar recebimento e conta a pagar').click();
     await wait(/Recebimento concluído/);
-    console.log('Leitura da captura, XML e recebimento na padaria conferidos.');
+    assert.notEqual(original,'new','O código da NF-e precisa encontrar o SKU da padaria.');
+    await open('/stock/desk?q=PAD-004');
+    await page.getByRole('link',{name:/^Café/}).first().click();
+    await wait(/NF-V3-155/);
+    console.log('Captura, XML, margem, lote e recebimento na padaria conferidos.');
 
     await open('/orders/channels');
     await button('Montar pedido na vitrine').click();
@@ -165,6 +182,8 @@ export async function checkDemoBrowser(origin,links){
     await wait('0 pendente(s)');
     assert.ok(await button('Sincronizar vendas').isDisabled());
     console.log('Atendimento, identificação no caixa e sincronização da fila móvel conferidos.');
+    const {checkOperations}=await import('./check-operations-browser.mjs');
+    await checkOperations({page,open,button,wait,fits,download,origin,links,base});
     assert.deepEqual(errors,[]);
     console.log('Venda rápida, comissão, título e liquidação conferidos.');
   }finally{

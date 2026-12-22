@@ -15,17 +15,18 @@ type Request={id:string;products:{name:string;unit:string}|{name:string;unit:str
 type Quote={id:string;request_id:string;supplier_id:string;unit_cost_cents:number};
 type Receipt={id:string;request_id:string;quantity:number;amount_cents:number;received_at:string};
 const labels:Record<string,string>={requested:'Solicitada',approved:'Aprovada',ordered:'Pedido emitido',partial:'Recebimento parcial',received:'Recebida',cancelled:'Cancelada'};
-export default async function PurchasesPage({params,searchParams}:{params:Promise<{companyId:string;branchId:string}>;searchParams:Promise<{product?:string;quantity?:string;origin?:string;page?:string;pending?:string}>}){
+export default async function PurchasesPage({params,searchParams}:{params:Promise<{companyId:string;branchId:string}>;searchParams:Promise<{product?:string;quantity?:string;origin?:string;request?:string;page?:string;pending?:string}>}){
   const {companyId,branchId}=await params;
   const query=await searchParams;
   const {supabase,membership}=await getScope(companyId,branchId);
   if(!['owner','admin','manager'].includes(membership.role))notFound();
-  const page=pageNumber(query.page);
+  const requestId=z.uuid().optional().catch(undefined).parse(query.request);
+  const page=requestId?1:pageNumber(query.page);
   const pending=query.pending==='1';
   const [productResult,supplierResult,requestResult]=await Promise.all([
     supabase.from('products').select('id,name,unit').eq('company_id',companyId).eq('branch_id',branchId).eq('active',true).eq('kind','product').order('name').limit(500),
     supabase.from('suppliers').select('id,name').eq('company_id',companyId).eq('active',true).order('name').limit(200),
-    loadPurchasePage(supabase,{companyId,branchId,page,pending}),
+    loadPurchasePage(supabase,{companyId,branchId,page,pending,request:requestId}),
   ]);
   if(productResult.error||supplierResult.error||requestResult.error)
     throw new Error('Não foi possível carregar compras e abastecimento.');
@@ -57,7 +58,7 @@ export default async function PurchasesPage({params,searchParams}:{params:Promis
         const supplier=selected&&names.get(selected.supplier_id);
         const remaining=Number((Number(request.quantity)-Number(request.received_quantity)).toFixed(4));
         const requestReceipts=receipts.filter(r=>r.request_id===request.id);
-        return <details key={request.id} className="rounded-xl border border-[#e3e9f1] p-4"><summary className="flex cursor-pointer flex-wrap justify-between gap-2 text-sm"><span><strong>{product?.name??'Produto'}</strong><span className="ml-2 text-[#71809a]">{request.quantity} {product?.unit??''} · {request.origin==='replenishment'?'Reposição':'Manual'}</span></span><span className="font-semibold text-[#005DB8]">{labels[request.status]??request.status}</span></summary>
+        return <details open={request.id===requestId} key={request.id} className="rounded-xl border border-[#e3e9f1] p-4"><summary className="flex cursor-pointer flex-wrap justify-between gap-2 text-sm"><span><strong>{product?.name??'Produto'}</strong><span className="ml-2 text-[#71809a]">{request.quantity} {product?.unit??''} · {request.origin==='replenishment'?'Reposição':'Manual'}</span></span><span className="font-semibold text-[#005DB8]">{labels[request.status]??request.status}</span></summary>
           <div className="mt-4 grid gap-4 text-xs lg:grid-cols-2"><div><p>Solicitada em {new Date(request.created_at).toLocaleString('pt-BR')} · Recebido: {request.received_quantity} {product?.unit??''}</p>{selected&&<p className="mt-2">Fornecedor: {supplier??'Fornecedor'} · Custo unitário: {formatMoney(selected.unit_cost_cents)}</p>}{requestReceipts.length>0&&<div className="mt-3 space-y-1"><strong>Histórico de recebimentos</strong>{requestReceipts.map(receipt=><p key={receipt.id}>{new Date(receipt.received_at).toLocaleString('pt-BR')} · {receipt.quantity} {product?.unit??''} · {formatMoney(receipt.amount_cents)}</p>)}</div>}</div>
             <div className="space-y-4">{request.status==='requested'&&<><div><h3 className="mb-2 font-semibold">Cotação</h3><PurchaseForm companyId={companyId} branchId={branchId} intent="quote" requestId={request.id} suppliers={suppliers}/></div><div><h3 className="mb-2 font-semibold">Aprovação</h3><PurchaseForm companyId={companyId} branchId={branchId} intent="approve" requestId={request.id} quotes={requestQuotes.map(q=>({id:q.id,supplierName:names.get(q.supplier_id)??'Fornecedor',cost:formatMoney(q.unit_cost_cents)}))}/></div></>}
               {request.status==='approved'&&<PurchaseForm companyId={companyId} branchId={branchId} intent="order" requestId={request.id}/>}

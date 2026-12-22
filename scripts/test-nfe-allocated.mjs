@@ -37,6 +37,9 @@ try{
   const id=await stage(xml);
   assert.equal(await stage(xml),id);
   const map=await link(id);
+  map[0].lot='PAD-TREINO';map[0].expires='2099-01-05';
+  await assert.rejects(receive(id,[map[0],{...map[1],lot:'SEM-DATA'}]),/invalid invoice lot/);
+  assert.equal(await stock(),before);
   await assert.rejects(receive(id,map,false),/payable authorization/);
   await assert.rejects(receive(id,[map[0],map[0]]),/mapped twice/);
   await assert.rejects(receive(id,[map[0],{...map[1],sale_price_cents:1}]),/below cost/);
@@ -44,6 +47,8 @@ try{
   assert.equal((await receive(id,map)).id,id);
   assert.equal((await receive(id,map)).id,id);
   assert.equal(await stock(),before+10);
+  const story=async()=> (await one('select product_story($1,$2,$3,1) s',[co,br,product])).s;
+  assert.equal((await story()).lots.find(v=>v.lot==='PAD-TREINO').qty,10);
   await assert.rejects(stage(xml),/already imported/);
   const amounts=async id=>(await rows('select amount_cents a,due_at::text d from financial_entries where nfe_import_id=$1 order by installment_number',[id])).map(x=>[Number(x.a),x.d]);
   assert.deepEqual(await amounts(id),doc.invoice_details.installments.map(i=>[i.amount_cents,i.due_on]));
@@ -56,7 +61,11 @@ try{
   const box=await stage(sampleInvoice(recipient,4).replace('<uCom>UN','<uCom>CX'));
   const links=await link(box);
   await assert.rejects(receive(box,links),/unit conversion/);
-  await receive(box,[{...links[0],factor:12,confirm_unit:'UN'},links[1]]);
+  const converted={...links[0],factor:12,confirm_unit:'UN',lot:'PAD-TREINO',expires:'2099-01-06'};
+  await assert.rejects(receive(box,[converted,links[1]]),/lot date conflict/);
+  assert.equal(await stock(),before+10);assert.deepEqual(await amounts(box),[]);
+  await receive(box,[{...converted,lot:'PAD-CX'},links[1]]);
+  assert.equal((await story()).lots.find(v=>v.lot==='PAD-CX').qty,120);
   assert.equal(await stock(),before+130);
   await assert.rejects(stage(sampleInvoice(syntheticCnpj(9510),5)),/recipient differs/);
   const large=await stage(many.replace(/nNF>1</g,'nNF>1<').replace(doc.access_key,(await parse(sampleInvoice(recipient,6))).document.access_key).replace('<nNF>1<','<nNF>6<'));

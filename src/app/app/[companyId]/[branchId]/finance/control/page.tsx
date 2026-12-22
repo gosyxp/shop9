@@ -30,7 +30,8 @@ export default async function Control({params,searchParams}:Input){
   if(tab==='cobrancas')entries.eq('kind','income').eq('status','open');else entries.neq('status','cancelled').in('source_kind',['manual','recurring']);
   if(q)entries.ilike('description','%'+q.replace(/[\\%_]/g,ch=>'\\'+ch)+'%');
   const [report,accounts,dimensions,records,tx,slips,closedSlips,attempts]=await Promise.all([
-    supabase.rpc('management_month',{...scope,p_month:month+'-01'}),
+    tab==='dre'?supabase.rpc('finance_position',{...scope,p_month:month+'-01',p_all:false,p_statement:true}):
+      supabase.rpc('management_month',{...scope,p_month:month+'-01'}),
     supabase.from('financial_accounts').select('id,name,training_bank').eq('company_id',companyId).eq('branch_id',branchId).eq('active',true).eq('kind','bank').order('name'),
     supabase.from('finance_dimensions').select('id,kind,name,code').eq('company_id',companyId).eq('branch_id',branchId).order('code'),
     entries.order('created_at',{ascending:false}).order('id').range(from,from+49),
@@ -41,8 +42,12 @@ export default async function Control({params,searchParams}:Input){
   ]);
   if([report,accounts,dimensions,records,tx,slips,closedSlips,attempts].some(r=>r?.error))throw Error('Os dados de controladoria estão indisponíveis.');
   const datedRows=<T extends {due_at:string|null}>(items:T[])=>items.map(row=>({...row,due_at:quoteDateInput(row.due_at)}));
-  const data:HubData={companyId,branchId,month,today,demo,tab,asOf:timestamp.valueOf(),accounts:[...(accounts.data??[])].sort((a,b)=>Number(!!b.training_bank)-Number(!!a.training_bank)),dimensions:dimensions.data??[],entries:datedRows(records.data??[]),
-    report:report.data,transactions:tx?.data??[],slips:datedRows([...(slips?.data??[]),...(closedSlips?.data??[])]),attempts:attempts?.data??[]};
+  const schedule=demo&&tab==='cobrancas'?await supabase.rpc('billing_schedule',{
+    ...scope,p_selection:{ids:(records.data??[]).map(row=>row.id)}
+  }):null;
+  if(schedule?.error)throw Error('Não foi possível conferir as parcelas em aberto.');
+  const data:HubData={billing:schedule?.data??{},companyId,branchId,month,today,demo,tab,asOf:timestamp.valueOf(),accounts:[...(accounts.data??[])].sort((a,b)=>Number(!!b.training_bank)-Number(!!a.training_bank)),dimensions:dimensions.data??[],entries:datedRows(records.data??[]),
+    report:tab==='dre'?report.data.branches[0].statement:report.data,transactions:tx?.data??[],slips:datedRows([...(slips?.data??[]),...(closedSlips?.data??[])]),attempts:attempts?.data??[]};
   const base=`/app/${companyId}/${branchId}/finance`,dated=['dre','comissoes','banco'].includes(tab);
   const href=(tab:string,n=1,filter='')=>`${base}/control?${new URLSearchParams({month,tab,page:String(n),q:filter})}`;
   return <main className="tr-control-ledger">
