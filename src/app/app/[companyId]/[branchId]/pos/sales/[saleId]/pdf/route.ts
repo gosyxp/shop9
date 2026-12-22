@@ -1,3 +1,4 @@
+import { demoEnabled } from '@/lib/demo-enabled';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { getScope } from '@/lib/scope';
@@ -15,7 +16,7 @@ const addressLine=(data:Address)=>[
   field(data,'postal_code')?`CEP ${field(data,'postal_code')}`:'',
 ].filter(Boolean).join(' · ');
 const paymentLabels:Record<string,string>={cash:'Dinheiro',pix:'Pix registrado',credit_card:'Crédito registrado',
-  debit_card:'Débito registrado',on_account:'A prazo'};
+  debit_card:'Débito registrado',on_account:'A prazo',voucher:'Vale-troca'};
 
 export async function GET(request:Request,{params}:Params){
   const {companyId,branchId,saleId}=await params;
@@ -56,13 +57,13 @@ export async function GET(request:Request,{params}:Params){
   const payments=(paymentsResult.data??[]).map(item=>`${paymentLabels[item.method]??item.method}: ${formatMoney(item.amount_cents)}`).join('\n');
   const receipt:QuotePdfData={kind:'sale',number:sale.id.slice(0,8).toUpperCase(),
     issuedAt:sale.completed_at??sale.created_at,validUntil:'',status:sale.status,
-    company:{tradeName:company.trade_name,legalName:company.legal_name,taxId:branch.tax_id||company.tax_id,
+    company:{tradeName:(demoEnabled()?'DEMO - ':'')+company.trade_name,legalName:company.legal_name,taxId:branch.tax_id||company.tax_id,
       address:addressLine(address),phone:profile?.phone??'',whatsapp:profile?.whatsapp??'',email:profile?.email??''},
     customer:{name:sale.customer_name??'Consumidor não identificado',taxId:'',phone:''},seller,
     lines:lines.map(item=>({name:item.product_name,quantity:Number(item.quantity),unit:item.unit,
       unitPriceCents:item.unit_price_cents,discountCents:item.discount_cents,totalCents:item.total_cents})),
     subtotalCents:sale.subtotal_cents,discountCents:sale.discount_cents,surchargeCents:sale.surcharge_cents,
-    shippingCents:0,totalCents:sale.total_cents,paymentTerms:payments,deliveryTerms:'',notes,thankYou:profile?.thank_you??'',
+    shippingCents:0,totalCents:sale.total_cents,paymentTerms:(demoEnabled()?'DEMONSTRAÇÃO - SEM COBRANÇA\n':'')+payments,deliveryTerms:'',notes,thankYou:profile?.thank_you??'',
     logoPng:logo?new Uint8Array(Buffer.from(logo.data_base64,'base64')):undefined};
   const query=new URL(request.url).searchParams;
   const paper=query.get('paper');

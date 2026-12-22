@@ -79,9 +79,12 @@ try {
   const base=links[0], [, ,company,branch]=base.split('/');
   const date=new Date().toISOString().slice(0,10);
   const start=date.slice(0,7)+'-01';
-  const sections=['','products','products/new','products/import','products/labels','stock','stock/inventory',
-    'stock/movements','stock/transfers','pos','pos/mobile','customers','salespeople','commercial','quotes','orders',
-    'orders/new','finance','purchases','reports','fiscal','fiscal/inbox','fiscal/certificates','fiscal/queue',
+  const sections=['','overview','overview?tab=alerts','overview?tab=settings','overview?tab=history','overview?tab=history&group=audit',
+    'search?q=PAD-004','stock/desk','stock/desk?tab=scan','stock/desk?tab=pricing','stock/desk?tab=buy','stock/desk?tab=analysis',
+    'finance/desk','finance/desk?tab=summary&all=1','finance/desk?tab=calendar','finance/desk?tab=entries','finance/desk?tab=late',
+    'finance/desk?tab=cards','finance/desk?tab=cash','finance/desk?tab=profit','products','products/new','products/import','products/catalog','products/labels','stock','stock/inventory',
+    'stock/movements','stock/transfers','pos','pos/mobile','pos/mobile/service','pos/mobile/service?tab=sync','customers','salespeople','commercial','quotes','orders',
+    'orders/new','orders/channels','finance','finance/control','finance/control?tab=centros','finance/control?tab=comissoes','finance/control?tab=banco','finance/control?tab=cobrancas','purchases','reports','fiscal','fiscal/inbox','fiscal/certificates','fiscal/queue',
     'nfe-imports','identity','stock?alert=stagnant','finance?page=2'];
   for(const section of sections){
     const path=base+(section?'/'+section:'');
@@ -102,6 +105,10 @@ try {
   for(const scope of [base,links[2]])await check(scope+'/stock/pdf','pdf');
   console.log({passed,failures});
   assert.equal(failures.length,0);
+  if(process.argv.includes('--browser')){
+    const {checkDemoBrowser}=await import('./check-demo-browser.mjs');
+    await checkDemoBrowser(origin,links);
+  }
 } finally {
   if(child.exitCode===null)child.kill();
   await exited;

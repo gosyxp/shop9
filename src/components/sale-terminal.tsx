@@ -6,20 +6,23 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft, Barcode, BarChart3, CalendarDays, Check, Coffee, CreditCard, Droplets, HandCoins, LayoutGrid, List, LogOut, Maximize2, Milk, Minimize2, Minus, Package, Pause, Plus, ReceiptText, RotateCcw, ScanQrCode, Search, ShieldCheck, ShoppingBag, Star, Store, Trash2, UserRound, UsersRound, Wallet, Warehouse, Wifi, WifiOff } from 'lucide-react';
 import { OfflineCashSale } from '@/components/offline-cash-sale';
-import { saveSale, type PosState } from '@/app/pos-actions';
+import {DemoTender,paymentNames} from './demo-tender';
+import { saveSale, type PosState,type TenderState } from '@/app/pos-actions';
 import { signOut } from '@/app/actions';
 import { formatMoney, lineAmountCents } from '@/lib/money';
+import {QuickButton} from '@/components/operations/quick-add';
 import { BrandMark } from '@/components/brand-mark';
 import { ThemeSelect } from '@/components/theme-select';
 import { readThemePreference, saveThemePreference, themePreferenceEvent, type ThemePreference } from '@/lib/theme-preference';
 import type { CashSession } from '@/components/cash-panel';
+import {CodePhoto} from '@/components/code-photo';
 import { exactProductCode } from '@/lib/pos-search';
 import { productPhotoUrl } from '@/lib/product-photo-url';
 import { demoProductPhoto } from '@/lib/demo-product-photo';
 
-type Product={id:string;name:string;sku:string|null;barcode:string|null;internal_code?:string|null;category?:string|null;brand?:string|null;stock?:number;unit:string;sale_price_cents:number;has_photo?:boolean};
+type Product={scale_barcode?:string;scale_quantity?:number;similar_group?:string|null;variant_parent?:string|null;wholesale_from?:number|null;wholesale_price_cents?:number|null;id:string;name:string;sku:string|null;barcode:string|null;internal_code?:string|null;category?:string|null;brand?:string|null;stock?:number;unit:string;sale_price_cents:number;has_photo?:boolean};
 export type CartItem=Product&{quantity:number;discount:string;previousPrice?:number;unavailable?:boolean};
-type Payment={method:'cash'|'on_account';amount:string};
+type Payment={method:keyof typeof paymentNames;amount:string};
 type CustomerSnapshot={credit_available_cents:number;overdue_cents:number;debt_cents:number;last_purchase:string|null;sales_in_branch:number;price_table:string|null};
 type ShortcutAction='search'|'customer'|'quantity'|'new'|'discount'|'suspend'|'recover'|'price'|'complete';
 const defaultShortcuts:Record<ShortcutAction,string>={search:'F2',customer:'F3',quantity:'F4',new:'F5',discount:'F6',suspend:'F7',recover:'F8',price:'F9',complete:'F10'};
@@ -35,8 +38,8 @@ const toCents=(value:string):number|null=>{
 };
 const moneyInput=(cents:number)=>(Math.max(0,cents)/100).toFixed(2).replace('.',',');
 
-export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissing,companyName,branchName,segment,commercial=false,operator,terminalLabel,manager,sessions,suspendedSales=[],recentSaleId,customers=[],sellers=[],initialCart=[],resumeId,initialDiscount=0,initialSurcharge=0,initialCustomer='',initialCustomerId='',initialSellerId='',assignedSellerId=null,local=false,demo=false}:{
-  companyId:string;branchId:string;operatorId:string;enabled:boolean;resumeMissing:boolean;companyName:string;branchName:string;segment:string;commercial?:boolean;operator:string;terminalLabel:string;manager:boolean;
+export function SaleTerminal({companyId,branchId,operatorId,enabled,training='',resumeMissing,companyName,branchName,segment,commercial=false,operator,terminalLabel,manager,sessions,suspendedSales=[],recentSaleId,customers=[],sellers=[],initialCart=[],resumeId,initialDiscount=0,initialSurcharge=0,initialCustomer='',initialCustomerId='',initialSellerId='',assignedSellerId=null,local=false,demo=false}:{
+  companyId:string;branchId:string;operatorId:string;enabled:boolean;training?:string;resumeMissing:boolean;companyName:string;branchName:string;segment:string;commercial?:boolean;operator:string;terminalLabel:string;manager:boolean;
   sessions:CashSession[];suspendedSales?:{id:string;total_cents:number;created_at:string}[];recentSaleId?:string;
   customers?:{id:string;name:string}[];sellers?:{id:string;code:string;name:string;active:boolean}[];initialCart?:CartItem[];resumeId?:string;initialDiscount?:number;initialSurcharge?:number;initialCustomer?:string;initialCustomerId?:string;initialSellerId?:string;assignedSellerId?:string|null;local?:boolean;demo?:boolean;
 }){
@@ -45,14 +48,22 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const [key,setKey]=useState('');
   useEffect(()=>{queueMicrotask(()=>setKey(crypto.randomUUID()));},[]);
   const [sessionId,setSessionId]=useState(sessions.find(s=>s.status==='open')?.id??'');
-  const [cart,setCart]=useState<CartItem[]>(initialCart);
+  const [basket,setCart]=useState<CartItem[]>(initialCart);
+  const cart=useMemo(()=>basket.map(item=>{
+    const bulk=Number(item.wholesale_price_cents),min=Number(item.wholesale_from);
+    const wholesale=min>0&&item.quantity>=min&&bulk>0&&bulk<=Number(item.sale_price_cents);
+    return {...item,sale_price_cents:wholesale?bulk:Number(item.sale_price_cents),wholesale};
+  }),[basket]);
+  const [voucher,setVoucher]=useState('');
   const [query,setQuery]=useState('');
+  const [collection,setCollection]=useState<{filter:'popular'|'bulk'|'similar';source?:string;name?:string}>();
   const [results,setResults]=useState<Product[]>([]);
   const [resultQuery,setResultQuery]=useState('');
   const [pendingCode,setPendingCode]=useState('');
   const [searchError,setSearchError]=useState('');
   const [discount,setDiscount]=useState(moneyInput(initialDiscount));
   const [surcharge,setSurcharge]=useState(moneyInput(initialSurcharge));
+  const [holdCash,setHoldCash]=useState(false);
   const [customer,setCustomer]=useState(initialCustomer);
   const [customerQuery,setCustomerQuery]=useState('');
   const [matches,setMatches]=useState<{id:string;name:string}[]|null>(null);
@@ -61,6 +72,8 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const [sellerId,setSellerId]=useState(initialSellerId);
   const [dueAt,setDueAt]=useState('');
   const [payments,setPayments]=useState<Payment[]>([{method:'cash',amount:''}]);
+  const [authorization,authorize]=useState<{order:string;tender:TenderState}|null>(null);
+  const [parts,setParts]=useState(1);
   const [tendered,setTendered]=useState('');
   const initialDisplay=!commercial&&(segment==='bakery'||segment==='grocery'||segment==='supermarket')?'express':'classic';
   const [display,setDisplay]=useState<'express'|'classic'|'touch'>(initialDisplay);
@@ -144,9 +157,10 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     ?[{id:customerId,name:customer},...filteredCustomers]:filteredCustomers;
   useEffect(()=>{searchRef.current?.focus();},[]);
   const resetCart=useCallback(()=>{
-    setCart([]);setDiscount('0,00');setSurcharge('0,00');setCustomer('');setCustomerId('');
+    authorize(null);setParts(1);
+    setVoucher('');setCart([]);setDiscount('0,00');setSurcharge('0,00');setCustomer('');setCustomerId('');
     setSellerId(assignedSellerId??'');setDueAt('');setPayments([{method:'cash',amount:''}]);
-    setTendered('');setPendingCode('');setQuery('');setCustomerExpanded(false);setPriceCheck(false);
+    setTendered('');setCollection(undefined);setPendingCode('');setQuery('');setCustomerExpanded(false);setPriceCheck(false);
     setCustomerQuery('');setMatches(null);setCustomerSearchError(false);
     setKey(crypto.randomUUID());searchRef.current?.focus();
   },[assignedSellerId]);
@@ -157,7 +171,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   },[pending,cart.length,resumeId,resumeMissing,router,base,commercial,resetCart]);
   useEffect(()=>{
     const onShortcut=(event:KeyboardEvent)=>{
-      if(event.ctrlKey||event.metaKey||event.shiftKey)return;
+      if(event.ctrlKey||event.metaKey||event.shiftKey||document.querySelector('dialog[open]'))return;
       if(event.altKey&&event.key.toLowerCase()==='n'){event.preventDefault();newSale();return;}
       if(event.altKey)return;
       const action:Record<ShortcutAction,()=>void>={
@@ -186,13 +200,18 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
       resetCart();
     });
   },[state.saleId,state.message,resetCart,resumeMissing,router,base]);
+  const filterProducts=(filter:'popular'|'bulk'|'similar',product?:Product)=>{
+    setQuery('');setPendingCode('');setResults([]);setSearchError('');setFavoriteOnly(false);
+    setCollection({filter,source:product?.id,name:product?.name});
+  };
   const add=(product:Product)=>{
+    const amount=product.scale_quantity??1;
     setCart(current=>{
       const exists=current.find(item=>item.id===product.id);
-      return exists?current.map(item=>item.id===product.id?{...item,quantity:Number((item.quantity+1).toFixed(4))}:item)
-        :[...current,{...product,quantity:1,discount:'0,00'}];
+      return exists?current.map(item=>item.id===product.id?{...item,quantity:Number((item.quantity+amount).toFixed(4))}:item)
+        :[...current,{...product,quantity:amount,discount:'0,00'}];
     });
-    setPendingCode('');setQuery('');setPriceCheck(false);searchRef.current?.focus();
+    setCollection(undefined);setPendingCode('');setQuery('');setPriceCheck(false);searchRef.current?.focus();
   };
   // Scanners often send Enter before the debounced response arrives. Never
   // select a partial name from the previous results while waiting for a code.
@@ -213,6 +232,10 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     const timer=setTimeout(async()=>{
       try{
         const params=new URLSearchParams({company:companyId,branch:branchId,q:term,page:'0'});
+        if(!term&&collection){
+          params.set('filter',collection.filter);
+          if(collection.source)params.set('source',collection.source);
+        }
         const response=await fetch(`/api/products/search?${params}`,{signal:controller.signal,cache:'no-store'});
         if(!response.ok)throw new Error();
         const body=await response.json() as {items:Product[]};
@@ -220,7 +243,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
       }catch{if(!controller.signal.aborted)receiveSearch(term,null);}
     },term?180:0);
     return()=>{clearTimeout(timer);controller.abort();};
-  },[companyId,branchId,query]);
+  },[companyId,branchId,query,collection]);
   const lineBases=useMemo(()=>cart.map(item=>lineAmountCents(item.quantity,item.sale_price_cents)??0),[cart]);
   const lineTotals=useMemo(()=>cart.map((item,index)=>
     Math.max(0,lineBases[index]-(toCents(item.discount)??0))),[cart,lineBases]);
@@ -230,7 +253,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const total=Math.max(0,subtotal-(toCents(discount)??0)+(toCents(surcharge)??0));
   const quantityTotal=cart.reduce((sum,item)=>sum+item.quantity,0);
   const paymentsPayload=payments.map(payment=>({
-    method:payment.method,
+    method:payment.method,...(payment.method==='voucher'?{voucher_code:voucher.trim()}:{}),
     amount_cents:toCents(payment.amount|| (payments.length===1?moneyInput(total):''))??-1,
   }));
   const paymentTotal=paymentsPayload.reduce((sum,p)=>sum+Math.max(0,p.amount_cents),0);
@@ -252,7 +275,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     if(!query.trim()||resultQuery===query.trim())return true;
     const needle=fold(query.trim());return [product.name,product.sku,product.internal_code,product.barcode,product.brand,product.category].some(value=>value&&fold(value).includes(needle));
   }).sort((a,b)=>{
-    if(segment!=='bakery'||display!=='express'||query.trim())return 0;
+    if(collection||segment!=='bakery'||display!=='express'||query.trim())return 0;
     const rank=(name:string)=>{const index=bakeryOrder.indexOf(fold(name));return index<0?bakeryOrder.length:index;};
     return rank(a.name)-rank(b.name);
   });
@@ -265,7 +288,8 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
       setPendingCode(term);
       return;
     }
-    const chosen=exact??(ready?visibleResults[activeResult]:undefined);
+    const chosen=exact??(ready&&!/^\d{8,}$/.test(term)?visibleResults[activeResult]:undefined);
+    if(!chosen&&ready)setSearchError('Confira o código ou selecione o produto.');
     if(chosen)add(chosen);
   };
   const categories=['Todos',...new Set(results.map(product=>product.category).filter((value):value is string=>!!value))];
@@ -274,7 +298,15 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
   const [priceConfirmed,setPriceConfirmed]=useState(false);
   const adjustments=cart.filter(item=>item.previousPrice!==undefined);
   const unavailable=cart.filter(item=>item.unavailable);
-  const completeAllowed=!pendingCode&&unavailable.length===0&&(!adjustments.length||priceConfirmed)&&(!resumeMissing||!!state.saleId)&&!!activeSessionId&&validCart&&!pending&&!!key&&paymentsPayload.every(payment=>payment.amount_cents>0)&&paymentTotal===total&&received>=cashPart&&(!payments.some(payment=>payment.method==='on_account')||!!customerId&&!!dueAt);
+  const electronic=paymentsPayload.find(p=>['pix','debit_card','credit_card'].includes(p.method));
+  const signature=JSON.stringify([key,activeSessionId,cart.map(p=>[p.id,p.quantity,p.discount,p.sale_price_cents,p.unit]),paymentsPayload,customerId,customer,sellerId,discount,surcharge,resumeId,parts]);
+  const tender=authorization?.order===signature?authorization.tender:undefined;
+  const usesVoucher=payments.some(p=>p.method==='voucher');
+  const canRequest=(!usesVoucher||!!voucher.trim())&&!pendingCode&&unavailable.length===0&&(!adjustments.length||priceConfirmed)&&(!resumeMissing||!!state.saleId)&&!!activeSessionId&&validCart&&!pending&&!!key&&paymentsPayload.every(payment=>payment.amount_cents>0)&&paymentTotal===total&&received>=cashPart&&(!payments.some(payment=>payment.method==='on_account')||!!customerId&&!!dueAt);
+  const completeAllowed=!holdCash&&canRequest&&(!electronic||(demo&&tender?.status==='approved'));
+  const selectPayment=(method:Payment['method'])=>{
+    setPayments([{method,amount:''}]);authorize(null);setParts(1);setTendered('');
+  };
   const toggleFavorite=(id:string)=>setFavorites(current=>{const next=current.includes(id)?current.filter(value=>value!==id):[...current,id];localStorage.setItem(`tr-pos-favorites:${companyId}:${branchId}`,JSON.stringify(next));return next;});
   const photoFor=(product:Product)=>product.has_photo?productPhotoUrl(companyId,branchId,product.id):demo?demoProductPhoto(product.name):null;
   const setMode=(mode:'express'|'classic'|'touch')=>{setDisplay(mode);localStorage.setItem(`tr-pos-display:${companyId}`,mode);searchRef.current?.focus();};
@@ -290,11 +322,15 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
     if(shortcutActions.some(name=>name!==action&&shortcuts[name]===key)){setShortcutError(`${key} já está atribuído a outra ação.`);return;}
     const next={...shortcuts,[action]:key};setShortcuts(next);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(next));setShortcutError('');
   };
-  const contingencyEligible=completeAllowed&&!resumeId&&!resumeMissing&&!dueAt&&payments.length===1
+  const contingencyEligible=canRequest&&!cart.some(i=>i.wholesale)&&!resumeId&&!resumeMissing&&!dueAt&&payments.length===1
     &&payments[0].method==='cash'&&lineDiscounts===0&&toCents(discount)===0;
   const referenceMode=appearance==='dark'&&display==='classic';
-  const footerActions=<footer className="pos-footer"><button type="button" className="pos-footer-complete" onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}} disabled={!completeAllowed}><Check size={24}/>Finalizar venda <kbd>{shortcuts.complete}</kbd></button><button type="button" onClick={newSale}><Plus size={21}/>Nova venda <kbd>{shortcuts.new}</kbd></button><button type="button" onClick={()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);}} disabled={!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={21}/>Suspender <kbd>{shortcuts.suspend}</kbd></button><details ref={resumeRef}><summary><RotateCcw size={21}/>Recuperar <kbd>{shortcuts.recover}</kbd></summary><div>{suspendedSales.length?suspendedSales.map(sale=><Link href={`${base}/pos?resume=${sale.id}${display==='classic'?'&commercial=1':''}`} key={sale.id}
-          onClick={event=>{if(cart.length&&!window.confirm('Descartar o carrinho atual e recuperar a venda?'))event.preventDefault();}}>{new Date(sale.created_at).toLocaleString('pt-BR')} · {formatMoney(sale.total_cents)}</Link>):<p>Nenhuma venda suspensa disponível.</p>}</div></details><button type="button" onClick={()=>{setPendingCode('');setPriceCheck(true);searchRef.current?.focus();}}><Search size={21}/>Consultar preço <kbd>{shortcuts.price}</kbd></button>{recentSaleId?<Link className="pos-footer-receipt" href={`${base}/pos/sales/${recentSaleId}`}><ReceiptText size={21}/>Imprimir comprovante</Link>:<button type="button" disabled title="Disponível após concluir a venda"><ReceiptText size={21}/>Imprimir comprovante</button>}<details className="pos-shortcuts"><summary>Atalhos</summary><div>{shortcutActions.map(name=><label key={name}>{shortcutNames[name]}<select value={shortcuts[name]} onChange={event=>updateShortcut(name,event.target.value)}>{allowedShortcuts.map(key=><option key={key} value={key}>{key}</option>)}</select></label>)}<button type="button" onClick={()=>{setShortcuts(defaultShortcuts);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(defaultShortcuts));setShortcutError('');}}>Restaurar padrão</button>{shortcutError&&<p role="alert">{shortcutError}</p>}</div></details></footer>;
+  const closeMenu=<button type="button" className="tr-pos-menu-close" onClick={event=>{
+    const target=event.currentTarget.closest('details');
+    if(target){target.open=false;target.querySelector('summary')?.focus()}
+  }}>Fechar</button>;
+  const footerActions=<footer className="pos-footer" onKeyDown={event=>{if(event.key===`Escape`){const panel=event.currentTarget.querySelector<HTMLDetailsElement>("details[open]");if(panel){panel.open=false;panel.querySelector("summary")?.focus()}}}}><button type="button" className="pos-footer-complete" onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}} disabled={!completeAllowed}><Check size={24}/>Finalizar venda <kbd>{shortcuts.complete}</kbd></button><button type="button" onClick={newSale}><Plus size={21}/>Nova venda <kbd>{shortcuts.new}</kbd></button><button type="button" onClick={()=>{if(!suspendRef.current?.disabled)formRef.current?.requestSubmit(suspendRef.current);}} disabled={holdCash||!!electronic||usesVoucher||!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={21}/>Suspender <kbd>{shortcuts.suspend}</kbd></button><details ref={resumeRef}><summary><RotateCcw size={21}/>Recuperar <kbd>{shortcuts.recover}</kbd></summary><div>{suspendedSales.length?suspendedSales.map(sale=><Link href={`${base}/pos?resume=${sale.id}${display==='classic'?'&commercial=1':''}`} key={sale.id}
+          onClick={event=>{if(cart.length&&!window.confirm('Descartar o carrinho atual e recuperar a venda?'))event.preventDefault();}}>{new Date(sale.created_at).toLocaleString('pt-BR')} · {formatMoney(sale.total_cents)}</Link>):<p>Nenhuma venda suspensa disponível.</p>}{closeMenu}</div></details><button type="button" onClick={()=>{setPendingCode('');setPriceCheck(true);searchRef.current?.focus();}}><Search size={21}/>Consultar preço <kbd>{shortcuts.price}</kbd></button>{recentSaleId?<Link className="pos-footer-receipt" href={`${base}/pos/sales/${recentSaleId}`}><ReceiptText size={21}/>Imprimir comprovante</Link>:<button type="button" disabled title="Disponível após concluir a venda"><ReceiptText size={21}/>Imprimir comprovante</button>}<details className="pos-shortcuts"><summary>Atalhos</summary><div>{closeMenu}{manager&&<QuickButton caption="Cadastro rápido"/>}{shortcutActions.map(name=><label key={name}>{shortcutNames[name]}<select value={shortcuts[name]} onChange={event=>updateShortcut(name,event.target.value)}>{allowedShortcuts.map(key=><option key={key} value={key}>{key}</option>)}</select></label>)}<button type="button" onClick={()=>{setShortcuts(defaultShortcuts);localStorage.setItem('tr-pos-shortcuts',JSON.stringify(defaultShortcuts));setShortcutError('');}}>Restaurar padrão</button>{shortcutError&&<p role="alert">{shortcutError}</p>}</div></details></footer>;
   return <section ref={posRef} className={`pos-experience ${appearance==='dark'?'pos-dark':''} ${appearance==='legacy'?'pos-legacy':''} ${display==='touch'?'pos-touch':display==='express'?'pos-express':'pos-classic-quick'} ${customerExpanded?'pos-customer-open':''} ${referenceMode?'pos-ref':''}`}>
     {display==='express'&&<header className="pos-express-topbar">
       <Link href={base} className="pos-express-brand" aria-label="TR Control · abrir painel"><Image src={appearance==='dark'?'/brand/tr-control-dark.svg':'/brand/tr-control-light.svg'} alt="TR Control" width={330} height={92} loading="eager"/></Link>
@@ -315,13 +351,13 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
       <a href="#historico"><ReceiptText size={26}/>Vendas</a>
       <Link href={`${base}/stock`}><Warehouse size={26}/>Estoque</Link>
       <Link href={`${base}/reports`}><BarChart3 size={26}/>Relatórios</Link>
-      <details><summary>Mais opções</summary><button type="button" onClick={()=>setCustomerExpanded(value=>!value)}>Identificar cliente</button><button type="button" onClick={()=>setMode('classic')}>PDV Comercial</button><button type="button" onClick={()=>setMode('touch')}>PDV Touch</button><Link href={`${base}/quotes`}>Orçamentos</Link><Link href={`${base}/orders`}>Pedidos</Link><Link href={`${base}/customers`}>Clientes</Link><Link href={`${base}/finance`}>Financeiro</Link></details>
+      <details><summary>Mais opções</summary>{manager&&<QuickButton caption="Cadastro rápido"/>}<button type="button" onClick={()=>setCustomerExpanded(value=>!value)}>Cliente e vendedor</button><button type="button" onClick={()=>setMode('classic')}>PDV Comercial</button><button type="button" onClick={()=>setMode('touch')}>PDV Touch</button><Link href={`${base}/quotes`}>Orçamentos</Link><Link href={`${base}/orders`}>Pedidos</Link><Link href={`${base}/customers`}>Clientes</Link><Link href={`${base}/finance`}>Financeiro</Link></details>
     </nav><div className="pos-express-nav-bottom"><form action={signOut}><button type="submit"><LogOut size={24}/>Sair</button></form><strong>TR DESIGN</strong></div></aside>}
     <aside className="pos-side" aria-label="Navegação do PDV"><nav><Link className="active" href={`${base}/pos`}><ShoppingBag size={21}/>PDV</Link><a href="#historico"><ReceiptText size={21}/>Vendas</a><Link href={`${base}/quotes`}><ReceiptText size={21}/>Orçamentos</Link><Link href={`${base}/orders`}><Package size={21}/>Pedidos</Link><Link href={`${base}/customers`}><UsersRound size={21}/>Clientes</Link><Link href={`${base}/products`}><Package size={21}/>Produtos</Link><Link href={`${base}/stock`}><Warehouse size={21}/>Estoque</Link><Link href={`${base}/finance`}><HandCoins size={21}/>Financeiro</Link><Link href={`${base}/reports`}><BarChart3 size={21}/>Relatórios</Link></nav><div className="pos-side-signature"><BrandMark size={31}/><strong>TR DESIGN</strong><small>Soluções em Tecnologia</small></div></aside>
     {referenceMode&&<><div className="pos-reference-hero"><div className="pos-reference-title"><span><ShoppingBag size={27}/></span><div><strong>Vendedor Interno – Venda</strong><small>Venda, orçamento e entrega em um só lugar</small></div></div><div className="pos-reference-shortcuts"><button type="button" onClick={()=>searchRef.current?.focus()}><b>{shortcuts.search}</b> Produto</button><button type="button" onClick={()=>registeredCustomerRef.current?.focus()}><b>{shortcuts.customer}</b> Cliente</button><button type="button" onClick={()=>discountRef.current?.focus()}><b>{shortcuts.discount}</b> Desconto</button><button type="button" onClick={newSale}><b>{shortcuts.new}</b> Nova venda</button><Link href={`${base}/quotes`}><b>↗</b> Orçamento</Link><button type="button" disabled={!completeAllowed} onClick={()=>{if(!completeRef.current?.disabled)formRef.current?.requestSubmit(completeRef.current);}}><b>{shortcuts.complete}</b> Finalizar</button></div></div><nav className="pos-reference-steps" aria-label="Seções da venda"><a href="#pos-identification"><UserRound size={20}/>Identificação</a><a className="active" href="#pos-products"><ShoppingBag size={20}/>Produtos</a><a href="#pos-finance"><CreditCard size={20}/>Financeiro</a><a href="#pos-finalize"><Check size={20}/>Finalização</a></nav></>}
     <div className="pos-toolbar"><div className="pos-view-toggle"><button type="button" className={display==='express'?'active':''} onClick={()=>setMode('express')}><ShoppingBag size={17}/> Express</button><button type="button" className={display==='classic'?'active':''} onClick={()=>setMode('classic')}><List size={17}/> Comercial</button><button type="button" className={display==='touch'?'active':''} onClick={()=>setMode('touch')}><LayoutGrid size={17}/> Touch</button></div><div>{display==='express'&&<button type="button" className="pos-express-customer-toggle" aria-expanded={customerExpanded} onClick={()=>setCustomerExpanded(value=>!value)}><UserRound size={16}/>{customerId?'Cliente selecionado':'Identificar cliente'}</button>}<span><ShieldCheck size={15}/> Comprovante não fiscal</span><Link href={`${base}/pos/mobile`}><ShoppingBag size={16}/> PDV Móvel</Link><Link href={base}><ArrowLeft size={16}/> Dashboard</Link></div></div>
     <div className="pos-identification-panel">
-      {companyName.toUpperCase().startsWith('DEMONSTRAÇÃO')&&<div className="pos-demo-banner">AMBIENTE DE DEMONSTRAÇÃO · Use somente dados sintéticos</div>}
+      {(demo||companyName.toUpperCase().startsWith('DEMONSTRAÇÃO'))&&<div className="pos-demo-banner">AMBIENTE DE DEMONSTRAÇÃO · Use somente dados sintéticos</div>}
       {lockedCustomer&&<div role="status" className="pos-resume-notice">
         Cliente da venda suspensa: <strong>{initialCustomer}</strong>. Para trocar de cliente, inicie uma nova venda.
       </div>}
@@ -350,17 +386,39 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
           <button type="button" className="ml-auto rounded-lg border px-3 py-2 text-sm font-semibold" onClick={()=>setMode('classic')}>PDV Comercial</button></div>}
         {(display!=='express'||openSessions.length!==1)&&<label className="pos-session-select">Caixa aberto<select value={activeSessionId} onChange={event=>setSessionId(event.target.value)}><option value="">Selecione um caixa</option>{openSessions.map(session=><option key={session.id} value={session.id}>{session.register_name}</option>)}</select></label>}
         <label className="pos-search"><Barcode size={22}/><input ref={searchRef} value={query} onChange={event=>{
-          setPendingCode('');setSearchError('');setActiveResult(0);setQuery(event.target.value);setFavoriteOnly(false);
+          setPendingCode('');setSearchError('');setActiveResult(0);setCollection(undefined);setQuery(event.target.value);setFavoriteOnly(false);
         }} onKeyDown={event=>{
           if(event.key==='ArrowDown'){event.preventDefault();setActiveResult(value=>Math.max(0,Math.min(value+1,9,visibleResults.length-1)));}
           if(event.key==='ArrowUp'){event.preventDefault();setActiveResult(value=>Math.max(value-1,0));}
           if(event.key==='Enter'){event.preventDefault();if(!event.repeat)submitProductSearch();}
         }} aria-label="Pesquisar produto, código ou código de barras" placeholder={display==='express'?'Digite o produto, código ou leia o código de barras...':'Nome, prefixo, código, barras, marca ou categoria'}/><kbd>{shortcuts.search}</kbd><Search size={19}/></label>
+        <div className="tr-pos-filter">
+          <CodePhoto label="Ler por foto" onRead={value=>{
+            const term=value.trim();
+            if(!term||term.length>120){setSearchError('Use a foto de um código de produto.');return}
+            setCollection(undefined);setFavoriteOnly(false);setSearchError('');setActiveResult(0);
+            if(term===query.trim()&&resultQuery===term){
+              const match=exactProductCode(results,term);if(match&&!priceCheck)add(match);
+              else setSearchError('Confira o código e selecione o produto.');
+            }else{setQuery(term);setPendingCode(term)}
+          }}/>
+          {display==='express'&&<button type="button" aria-controls="pos-identification" aria-expanded={customerExpanded}
+            aria-pressed={customerExpanded||!!sellerId||!!customerId}
+            onClick={()=>setCustomerExpanded(v=>!v)}><UserRound size={17}/>Cliente e vendedor
+            {sellerId&&<span className="tr-seller-tag">{sellers.find(s=>s.id===sellerId)?.name}</span>}
+          </button>}
+          {collection&&<button type="button" onClick={()=>setCollection(undefined)}>Todos ×</button>}
+          <button type="button" aria-pressed={collection?.filter==='popular'} onClick={()=>filterProducts('popular')}>Mais vendidos</button>
+          <button type="button" aria-pressed={collection?.filter==='bulk'} onClick={()=>filterProducts('bulk')}>Atacado</button>
+          {query&&visibleResults[activeResult]&&<button type="button" onClick={()=>filterProducts('similar',visibleResults[activeResult])}>Similares e grade</button>}
+        </div>
+        {collection&&<p className="tr-collection-info" role="status">{collection.filter==='similar'?'Alternativas para '+collection.name:collection.filter==='popular'?'Mais vendidos nos últimos 30 dias':'Produtos com preço por quantidade'}
+          {results.length===0?' · Sem itens para exibir':''}</p>}
         {pendingCode&&<p role="status" className="mt-2 text-xs">Conferindo o código do produto…</p>}
         {searchError&&<p role="alert" className="mt-2 text-xs text-[#b42318]">{searchError}</p>}
         {priceCheck&&<p className="pos-price-note">Consulta de preço ativa. Para incluir um produto, use o botão Adicionar.</p>}
-        {query&&<div className="pos-results" role="listbox" aria-label="Resultados de produtos">{visibleResults.slice(0,10).map((product,index)=><div key={product.id} className={activeResult===index?'selected':''} role="option" aria-selected={activeResult===index}><span className="pos-result-photo">{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={48} height={48} alt=""/>:<Package size={23}/>}</span><button type="button" onClick={()=>priceCheck?setActiveResult(index):add(product)}><strong>{product.name}</strong><small>{product.sku??product.internal_code??product.barcode??'Sem código'} · {product.brand??product.category??'Catálogo'} · Estoque {product.stock??0} {product.unit}</small></button><strong>{formatMoney(product.sale_price_cents)}</strong>{priceCheck&&<button type="button" onClick={()=>add(product)}>Adicionar</button>}</div>)}{!visibleResults.length&&!pendingCode&&resultQuery===query.trim()&&<p>Nenhum produto encontrado nesta filial.</p>}</div>}
-        {(display==='classic'||display==='express')&&<div className="pos-classic-discovery"><div className="pos-classic-categories"><button type="button" className={!query&&!favoriteOnly?'active':''} onClick={()=>{setPendingCode('');setQuery('');setFavoriteOnly(false);}}>Todos</button><button type="button" disabled title="Ranking de vendas ainda não disponível">Mais vendidos</button><button type="button" disabled title="Promoções ainda não cadastradas">Promoções</button><button type="button" className={favoriteOnly?'active':''} onClick={()=>setFavoriteOnly(value=>!value)}><Star size={16}/> Favoritos</button></div><div className="pos-classic-featured"><div>{visibleResults.slice(0,8).map((product,index)=><div className="pos-quick-tile" key={product.id}><button type="button" className="pos-quick-favorite" onClick={()=>toggleFavorite(product.id)} aria-label={favorites.includes(product.id)?`Remover ${product.name} dos favoritos`:`Favoritar ${product.name}`}><Star size={17} fill={favorites.includes(product.id)?'currentColor':'none'}/></button><button type="button" className="pos-quick-product" onClick={()=>add(product)}>{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={160} height={112} alt="" className="pos-feature-photo" loading={index===0?"eager":"lazy"}/>:<span className="pos-feature-icon">{fold(product.name).includes('cafe')?<Coffee size={43}/>:fold(product.name).includes('leite')?<Milk size={43}/>:fold(product.name).includes('agua')?<Droplets size={43}/>:<Package size={43}/>}</span>}<strong>{product.name}</strong><small>{display==='express'?`(${product.unit.toLowerCase()})`:`Cód. ${product.sku??product.internal_code??'—'}`}</small><b>{formatMoney(product.sale_price_cents)}</b><em>Estoque: {product.stock??0} {product.unit}</em></button></div>)}</div>{favoriteOnly&&!visibleResults.length&&<p>Marque produtos na estrela para exibir seus favoritos.</p>}</div></div>}
+        {(query||collection)&&<div className="pos-results" role="listbox" aria-label="Resultados de produtos">{visibleResults.slice(0,10).map((product,index)=><div key={product.id} className={activeResult===index?'selected':''} role="option" aria-selected={activeResult===index}><span className="pos-result-photo">{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={48} height={48} alt=""/>:<Package size={23}/>}</span><button type="button" onClick={()=>priceCheck?setActiveResult(index):add(product)}><strong>{product.name}</strong><small>{product.sku??product.internal_code??product.barcode??'Sem código'} · {product.brand??product.category??'Catálogo'} · Estoque {product.stock??0} {product.unit}{product.scale_quantity?' · '+product.scale_quantity.toLocaleString('pt-BR')+' kg':''}{product.wholesale_from?' · '+formatMoney(product.wholesale_price_cents)+' a partir de '+Number(product.wholesale_from):''}</small></button><strong>{formatMoney(product.sale_price_cents)}</strong>{priceCheck&&<button type="button" onClick={()=>add(product)}>Adicionar</button>}</div>)}{!visibleResults.length&&!pendingCode&&resultQuery===query.trim()&&<p>Nenhum produto encontrado nesta filial.</p>}</div>}
+        {(display==='classic'||display==='express')&&<div className="pos-classic-discovery"><div className="pos-classic-categories"><button type="button" className={!query&&!favoriteOnly?'active':''} onClick={()=>{setCollection(undefined);setPendingCode('');setQuery('');setFavoriteOnly(false);}}>Todos</button><button type="button" className={favoriteOnly?'active':''} onClick={()=>{setCollection(undefined);setFavoriteOnly(value=>!value)}}><Star size={16}/> Favoritos</button></div><div className="pos-classic-featured"><div>{visibleResults.slice(0,8).map((product,index)=><div className="pos-quick-tile" key={product.id}><button type="button" className="pos-quick-favorite" onClick={()=>toggleFavorite(product.id)} aria-label={favorites.includes(product.id)?`Remover ${product.name} dos favoritos`:`Favoritar ${product.name}`}><Star size={17} fill={favorites.includes(product.id)?'currentColor':'none'}/></button><button type="button" className="pos-quick-product" onClick={()=>add(product)}>{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={160} height={112} alt="" className="pos-feature-photo" loading={index===0?"eager":"lazy"}/>:<span className="pos-feature-icon">{fold(product.name).includes('cafe')?<Coffee size={43}/>:fold(product.name).includes('leite')?<Milk size={43}/>:fold(product.name).includes('agua')?<Droplets size={43}/>:<Package size={43}/>}</span>}<strong>{product.name}</strong><small>{display==='express'?`(${product.unit.toLowerCase()})`:`Cód. ${product.sku??product.internal_code??'—'}`}</small><b>{formatMoney(product.sale_price_cents)}</b><em>Estoque: {product.stock??0} {product.unit}</em></button></div>)}</div>{favoriteOnly&&!visibleResults.length&&<p>Marque produtos na estrela para exibir seus favoritos.</p>}</div></div>}
         {display==='express'&&<button type="button" className="pos-express-all-products" onClick={()=>setMode('touch')}><LayoutGrid size={22}/>Ver todos os produtos</button>}
         {display==='touch'&&<div className="pos-touch-catalog"><div className="pos-categories"><button type="button" className={favoriteOnly?'active':''} onClick={()=>setFavoriteOnly(!favoriteOnly)}><Star size={16}/> Favoritos</button>{categories.map(name=><button type="button" key={name} className={!favoriteOnly&&name==='Todos'?'active':''} onClick={()=>{setPendingCode('');setFavoriteOnly(false);setQuery(name==='Todos'?'':name);}}>{name}</button>)}</div><div className="pos-product-grid">{visibleResults.slice(0,12).map(product=><div key={product.id} className="pos-product-tile"><button type="button" className="pos-favorite" aria-label={favorites.includes(product.id)?`Remover ${product.name} dos favoritos`:`Favoritar ${product.name}`} onClick={()=>toggleFavorite(product.id)}><Star size={17} fill={favorites.includes(product.id)?'currentColor':'none'}/></button><button type="button" onClick={()=>add(product)}>{photoFor(product)?<Image unoptimized src={photoFor(product)!} width={144} height={100} alt="" className="pos-touch-photo"/>:<span>{product.name.slice(0,2).toUpperCase()}</span>}<small>{product.sku??product.internal_code??'—'}</small><strong>{product.name}</strong><b>{formatMoney(product.sale_price_cents)}</b><em>Estoque: {product.stock??0} {product.unit}</em></button></div>)}</div>{favoriteOnly&&!visibleResults.length&&<p>Pesquise produtos e toque na estrela para marcar favoritos desta filial.</p>}</div>}
       </div><div className="pos-cart"><div className="pos-cart-title"><div><small>{display==='express'?'CARRINHO':'ITENS DA VENDA'}</small><h2>{display==='express'?'Itens da Venda':'Carrinho'} <span>{cart.length} {cart.length===1?'produto':'produtos'}</span></h2></div><button type="button" onClick={newSale}>{display==='express'?<Trash2 size={16}/>:<Plus size={16}/>} {display==='express'?'Limpar':'Nova venda'} <kbd>{shortcuts.new}</kbd></button></div>
@@ -370,26 +428,42 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
           const setQuantity=(quantity:number)=>setCart(current=>current.map(p=>p.id===item.id?{...p,quantity:Math.round(Math.max(step===1?1:0.001,quantity)*10000)/10000}:p));
           return display==='express'?<div key={item.id} className="pos-express-cart-row">
             <span className="pos-express-item-number">{index+1}</span>
-            <div className="pos-express-item-name"><strong>{item.name}</strong><small>{item.quantity.toLocaleString('pt-BR',{maximumFractionDigits:4})} {item.unit} × {formatMoney(item.sale_price_cents)}</small></div>
+            <div className="pos-express-item-name"><strong>{item.name}{item.wholesale?' · Atacado':''}</strong><small>{item.quantity.toLocaleString('pt-BR',{maximumFractionDigits:4})} {item.unit} × {formatMoney(item.sale_price_cents)}</small></div>
             <div className="pos-express-quantity"><button type="button" aria-label={`Diminuir quantidade de ${item.name}`} onClick={()=>setQuantity(item.quantity-step)}><Minus size={19}/></button><input ref={index===0?quantityRef:undefined} aria-label={`Quantidade de ${item.name}`} type="number" min="0.0001" step="0.0001" value={item.quantity} onChange={event=>setQuantity(Number(event.target.value))}/><button type="button" aria-label={`Aumentar quantidade de ${item.name}`} onClick={()=>setQuantity(item.quantity+step)}><Plus size={19}/></button></div>
             <strong className="pos-express-line-total">{formatMoney(lineTotals[index])}</strong>
             <button type="button" className="pos-express-remove" aria-label={`Remover ${item.name}`} onClick={()=>setCart(current=>current.filter(p=>p.id!==item.id))}><Trash2 size={20}/></button>
-          </div>:<div key={item.id} className="pos-cart-row"><span className="pos-code">{item.sku??item.internal_code??item.barcode??'—'}</span><span className="pos-item"><strong>{item.name}</strong><small>{item.brand??item.category??item.unit}</small></span><label><small>Qtde</small><input ref={index===0?quantityRef:undefined} aria-label={`Quantidade de ${item.name}`} type="number" min="0.0001" step="0.0001" value={item.quantity} onChange={event=>setQuantity(Number(event.target.value))}/></label><span className="pos-stock">{item.stock===undefined?'—':item.stock} {item.unit}</span><span>{formatMoney(item.sale_price_cents)}</span><label><small>Desc.</small><input aria-label={`Desconto de ${item.name}`} inputMode="decimal" value={item.discount} onChange={event=>setCart(current=>current.map(p=>p.id===item.id?{...p,discount:event.target.value}:p))}/></label><strong>{formatMoney(lineTotals[index])}</strong><button type="button" aria-label={`Remover ${item.name}`} onClick={()=>setCart(current=>current.filter(p=>p.id!==item.id))}><Trash2 size={16}/></button></div>;
+          </div>:<div key={item.id} className="pos-cart-row"><span className="pos-code">{item.sku??item.internal_code??item.barcode??'—'}</span><span className="pos-item"><strong>{item.name}{item.wholesale?' · Atacado':''}</strong><small>{item.brand??item.category??item.unit}</small></span><label><small>Qtde</small><input ref={index===0?quantityRef:undefined} aria-label={`Quantidade de ${item.name}`} type="number" min="0.0001" step="0.0001" value={item.quantity} onChange={event=>setQuantity(Number(event.target.value))}/></label><span className="pos-stock">{item.stock===undefined?'—':item.stock} {item.unit}</span><span>{formatMoney(item.sale_price_cents)}</span><label><small>Desc.</small><input aria-label={`Desconto de ${item.name}`} inputMode="decimal" value={item.discount} onChange={event=>setCart(current=>current.map(p=>p.id===item.id?{...p,discount:event.target.value}:p))}/></label><strong>{formatMoney(lineTotals[index])}</strong><button type="button" aria-label={`Remover ${item.name}`} onClick={()=>setCart(current=>current.filter(p=>p.id!==item.id))}><Trash2 size={16}/></button></div>;
         }):<div className="pos-cart-empty"><ShoppingBag size={30}/><strong>A venda começa aqui</strong><p>Digite um código, use o leitor ou selecione um produto.</p></div>}
         <div className="pos-cart-foot"><span><ShoppingBag size={18}/> {cart.length} {cart.length===1?'item':'itens'} · {quantityTotal.toLocaleString('pt-BR',{maximumFractionDigits:4})} unidades</span><div><button type="button" onClick={()=>quantityRef.current?.focus()}>Quantidade · {shortcuts.quantity}</button><button type="button" onClick={()=>discountRef.current?.focus()}>Desconto · {shortcuts.discount}</button><button type="button" onClick={()=>{setPendingCode('');setPriceCheck(true);searchRef.current?.focus();}}>Preço · {shortcuts.price}</button></div></div></div>
-      {referenceMode&&footerActions}</div><div className="pos-right-stack"><form ref={formRef} action={action} className="pos-checkout">
+      {referenceMode&&footerActions}</div><div className="pos-right-stack"><form ref={formRef} action={action} onSubmit={event=>{if(holdCash)event.preventDefault()}} className="pos-checkout">
         <input type="hidden" name="company_id" value={companyId}/><input type="hidden" name="branch_id" value={branchId}/>
         <input type="hidden" name="session_id" value={activeSessionId}/><input type="hidden" name="request_key" value={key}/>
         <input type="hidden" name="customer_id" value={customerId}/>
         <input type="hidden" name="seller_id" value={sellerId}/>
         <input type="hidden" name="resume_id" value={resumeId??''}/>
-        <input type="hidden" name="items" value={JSON.stringify(cart.map(item=>({product_id:item.id,quantity:item.quantity,unit_price_cents:Number(item.sale_price_cents),unit:item.unit,discount_cents:toCents(item.discount)??-1})))}/>
+        <input type="hidden" name="items" value={JSON.stringify(cart.map(item=>({product_id:item.id,quantity:item.quantity,...(item.wholesale?{price_basis:'wholesale'}:{}),unit_price_cents:Number(item.sale_price_cents),unit:item.unit,discount_cents:toCents(item.discount)??-1})))}/>
         <input type="hidden" name="payments" value={JSON.stringify(paymentsPayload)}/>
         <div className="pos-total-card"><small>RESUMO DA VENDA</small><div><span>Subtotal</span><strong>{formatMoney(rawSubtotal)}</strong></div><div><span>Descontos</span><strong>- {formatMoney(lineDiscounts+(toCents(discount)??0))}</strong></div><div><span>Acréscimos</span><strong>{formatMoney(toCents(surcharge)??0)}</strong></div><div><span>Quantidade</span><strong>{quantityTotal.toLocaleString('pt-BR',{maximumFractionDigits:4})}</strong></div>{display==='express'&&<div className="pos-express-totals-meta"><span><ShoppingBag size={21}/>Itens: <strong>{cart.length}</strong></span><span><Package size={21}/>Qtd.: <strong>{quantityTotal.toLocaleString('pt-BR',{maximumFractionDigits:4})}</strong></span></div>}<div className="pos-total"><span>TOTAL DA VENDA</span><strong>{formatMoney(total)}</strong></div></div>
         <div className="pos-adjustments"><label>Desconto total<input ref={discountRef} name="discount" value={discount} onChange={event=>setDiscount(event.target.value)} inputMode="decimal" aria-label="Desconto total da venda em reais"/></label><label>Acréscimo<input name="surcharge" value={surcharge} onChange={event=>setSurcharge(event.target.value)} inputMode="decimal" aria-label="Acréscimo da venda em reais"/></label></div>
-        <div className="pos-payment" id="pos-finance"><h2>Pagamento</h2><div className="pos-payment-buttons"><button type="button" className={payments.length===1&&payments[0].method==='cash'?'active':''} onClick={()=>{setPayments([{method:'cash',amount:''}]);requestAnimationFrame(()=>tenderedRef.current?.focus());}}><span className="pos-pay-symbol cash"><HandCoins size={22}/></span>Dinheiro</button><button type="button" disabled title="Pix exige confirmação integrada" aria-label="Pix indisponível"><span className="pos-pay-symbol pix"><ScanQrCode size={22}/></span>Pix</button><button type="button" disabled title="Cartão exige confirmação integrada" aria-label={display==='express'?'Cartão indisponível':'Cartão de crédito indisponível'}><span className="pos-pay-symbol credit"><CreditCard size={22}/></span>{display==='express'?'Cartão':'Crédito'}</button><button type="button" disabled title="Débito exige confirmação integrada" aria-label="Cartão de débito indisponível"><span className="pos-pay-symbol debit"><CreditCard size={22}/></span>Débito</button><button type="button" className={payments.length===1&&payments[0].method==='on_account'?'active':''} onClick={()=>{setPayments([{method:'on_account',amount:''}]);setCustomerExpanded(true);requestAnimationFrame(()=>registeredCustomerRef.current?.focus());}}><span className="pos-pay-symbol account"><ReceiptText size={22}/></span>{display==='express'?'Crédito':'A prazo'}</button><button type="button" className={payments.length>1?'active':''} onClick={()=>{setPayments([{method:'cash',amount:''},{method:'on_account',amount:''}]);setCustomerExpanded(true);}}><span className="pos-pay-symbol mixed"><Wallet size={22}/></span>{display==='express'?'Pagamento Misto':'Misto'}</button></div>
+        <div className="pos-payment" id="pos-finance"><h2>Pagamento</h2><div className={demo?"pos-payment-buttons tr-methods":"pos-payment-buttons"}><button type="button" className={payments.length===1&&payments[0].method==='cash'?'active':''} onClick={()=>{setPayments([{method:'cash',amount:''}]);requestAnimationFrame(()=>tenderedRef.current?.focus());}}><span className="pos-pay-symbol cash"><HandCoins size={22}/></span>Dinheiro</button>{(['pix','credit_card','debit_card'] as const).map(method=><button key={method} type="button" className={payments.length===1&&payments[0].method===method?'active':''} disabled={!demo} title={demo?'Simular sem cobrança':'Exige confirmação do provedor'} aria-label={paymentNames[method]+(demo?' de teste':' indisponível')} onClick={()=>selectPayment(method)}><span className={`pos-pay-symbol ${method.split('_')[0]}`}>{method==='pix'?<ScanQrCode size={22}/>:<CreditCard size={22}/>}</span>{method==='pix'?'Pix':method==='credit_card'?'Crédito':'Débito'}</button>)}<button type="button" className={payments.length===1&&payments[0].method==='on_account'?'active':''} onClick={()=>{setPayments([{method:'on_account',amount:''}]);setCustomerExpanded(true);requestAnimationFrame(()=>registeredCustomerRef.current?.focus());}}><span className="pos-pay-symbol account"><ReceiptText size={22}/></span>A prazo</button><button type="button" className={payments.length>1?'active':''} onClick={()=>{setPayments([{method:'cash',amount:''},{method:demo?'pix':'on_account',amount:''}]);authorize(null);setParts(1);setTendered('');if(!demo)setCustomerExpanded(true);}}><span className="pos-pay-symbol mixed"><Wallet size={22}/></span>{display==='express'?'Pagamento Misto':'Misto'}</button></div>
           <label className="pos-name-input">Nome para venda sem cadastro<input ref={customerRef} name="customer_name" value={customer} onChange={event=>setCustomer(event.target.value)} disabled={!!customerId} maxLength={160} placeholder="Opcional para dinheiro"/></label>
-          {payments.map((payment,index)=><label key={index} className="pos-amount-input">{payment.method==='cash'?'Dinheiro':'A prazo'} na venda (R$)<input ref={index===0?paymentRef:undefined} aria-label={`Valor do pagamento ${index+1}`} value={payment.amount} onChange={event=>setPayments(current=>current.map((p,i)=>i===index?{...p,amount:event.target.value}:p))} placeholder={payments.length===1?moneyInput(total):'0,00'} inputMode="decimal"/></label>)}
+          <div className="tr-voucher-tools">
+            <button type="button" onClick={()=>selectPayment('voucher')}>Usar vale-troca</button>
+            <button type="button" onClick={()=>{authorize(null);setPayments([{method:'cash',amount:''},{method:'voucher',amount:''}]);}}>Vale e dinheiro</button>
+            {usesVoucher&&<input required aria-label="Código do vale" placeholder="Cole o código do vale-troca" value={voucher} onChange={e=>setVoucher(e.target.value)}/>}
+          </div>
+          {demo&&payments.length>1&&<label className="tr-mixed">Complementar dinheiro com
+            <select value={payments[1].method} onChange={event=>{
+              const method=event.target.value as Payment['method'];
+              authorize(null);setParts(1);setPayments([payments[0],{...payments[1],method}]);if(method==='on_account')setCustomerExpanded(true);
+            }}>{(['pix','credit_card','debit_card','on_account','voucher'] as const).map(m=><option key={m} value={m}>{paymentNames[m]}</option>)}</select>
+          </label>}
+          {payments.map((payment,index)=><label key={index} className="pos-amount-input">{paymentNames[payment.method]} na venda (R$)<input ref={index===0?paymentRef:undefined} aria-label={`Valor do pagamento ${index+1}`} value={payment.amount} onChange={event=>setPayments(current=>current.map((p,i)=>i===index?{...p,amount:event.target.value}:p))} placeholder={payments.length===1?moneyInput(total):'0,00'} inputMode="decimal"/></label>)}
+          {demo&&electronic&&<>
+            <input type="hidden" name="tender_id" value={tender?.id??''}/>
+            <DemoTender method={electronic.method} amount={electronic.amount_cents} ready={!holdCash&&canRequest} referenceKey={signature}
+              tender={tender} onChange={authorize} installments={parts} setParts={setParts}/>
+          </>}
           {cashPart>0&&<label className="pos-amount-input">Dinheiro recebido do cliente (R$)<input ref={tenderedRef} value={tendered} onChange={event=>setTendered(event.target.value)} placeholder={moneyInput(cashPart)} inputMode="decimal" aria-label="Dinheiro recebido do cliente"/></label>}
           {payments.some(p=>p.method==='on_account')&&<label className="pos-amount-input">Vencimento da venda a prazo<input type="date" name="due_at" required value={dueAt} onChange={event=>setDueAt(event.target.value)}/></label>}
           <div className="pos-received"><span><small>Valor registrado</small><strong>{formatMoney(paymentTotal)}</strong></span><span><small>Troco informativo</small><strong>{formatMoney(change)}</strong></span></div>
@@ -399,9 +473,9 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
         </div>
         {cart.length>0&&!validCart&&<p role="alert" className="pos-payment-alert">Confira as quantidades e os descontos. O total deve ser positivo.</p>}
         {state.error&&<p role="alert" className="pos-payment-alert">{state.error}</p>}
-        <div className="pos-checkout-actions" id="pos-finalize"><button ref={suspendRef} name="mode" value="suspend" disabled={!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={17}/> Suspender <kbd>{shortcuts.suspend}</kbd></button><button ref={completeRef} name="mode" value="complete" disabled={!completeAllowed}><Check size={19}/>{pending?'Registrando...':'Finalizar venda'} <kbd>{shortcuts.complete}</kbd></button></div>
-        {enabled&&<div style={{gridColumn:'1/-1',order:5}}>
-          <OfflineCashSale enabled={enabled} companyId={companyId} branchId={branchId} operatorId={operatorId}
+        <div className="pos-checkout-actions" id="pos-finalize"><button ref={suspendRef} name="mode" value="suspend" disabled={holdCash||!!electronic||usesVoucher||!!pendingCode||!activeSessionId||!validCart||pending||!key||!!resumeId||resumeMissing&&!state.saleId}><Pause size={17}/> Suspender <kbd>{shortcuts.suspend}</kbd></button><button ref={completeRef} name="mode" value="complete" disabled={!completeAllowed}><Check size={19}/>{pending?'Registrando...':'Finalizar venda'} <kbd>{shortcuts.complete}</kbd></button></div>
+        {(enabled||training)&&<div className="tr-cash-contingency" style={{gridColumn:'1/-1',order:5}}>
+          <OfflineCashSale key={training+operatorId+branchId} enabled={enabled||!!training} training={training} hold={setHoldCash} companyId={companyId} branchId={branchId} operatorId={operatorId}
             sessionId={activeSessionId} requestKey={key} eligible={contingencyEligible}
             items={cart.map(item=>({product_id:item.id,name:item.name,unit:item.unit,quantity:item.quantity,
               unit_price_cents:Number(item.sale_price_cents),discount_cents:toCents(item.discount)??0}))}
@@ -409,7 +483,7 @@ export function SaleTerminal({companyId,branchId,operatorId,enabled,resumeMissin
             sellerId={sellerId||null} customerId={customerId||null} customerName={customer}
             onSaved={resetCart}/>
         </div>}
-        <p className="pos-payment-note">Pix e cartão dependem de confirmação válida. O troco é informativo; o registro financeiro utiliza o valor líquido pago.</p>
+        <p className="pos-payment-note">{demo?'Pix e cartões simulados. Nenhum valor será cobrado.':'Pix e cartão exigem integração homologada.'} O troco é informativo.</p>
       </form></div>
     </div>
     {!referenceMode&&footerActions}

@@ -116,7 +116,7 @@ function notice(message:string) {
   if(message.includes('commercial document changed')) return 'changed';
   if(message.includes('quote already converted')) return 'order';
   if(message.includes('product prices changed')) return 'prices';
-  if(message.includes('insufficient stock')) return 'stock';
+  if(message.includes('insufficient stock')||message.includes('expired stock')) return 'stock';
   if(message.includes('cash session unavailable')) return 'session';
   if(message.includes('quote unavailable')) return 'date';
   return 'unavailable';

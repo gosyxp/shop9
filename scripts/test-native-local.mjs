@@ -1,7 +1,7 @@
 // Isolated integration test. Never accepts a database URL, existing cluster or fixed port.
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, writeFile, unlink, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, writeFile, unlink, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { resolve, join } from 'node:path';
@@ -21,7 +21,33 @@ await new Promise(ok => portCheck.close(ok));
 const root = resolve('.local-demo');
 await mkdir(root, {recursive:true});
 const dir = await mkdtemp(join(root, 'native-check-'));
-const cluster = join(dir, 'data');
+const upgrade = process.argv.includes('--upgrade');
+let cluster = join(dir, 'data');
+// Recreate the published V2 schema from its immutable SQL in this test's
+// private folder. Never edit the source tree or take a user-supplied path.
+async function previousInstaller() {
+  const previous=join(dir,'v2');
+  const files=await readdir('supabase/migrations');
+  const installer=join(previous,'scripts','init-local-db.mjs');
+  assert.ok(files.includes('202612100076_mobile_service.sql'));
+  await cp('scripts/init-local-db.mjs',installer);
+  await cp('local',join(previous,'local'),{recursive:true});
+  for(const file of files.filter(f=>f.endsWith('.sql')&&f<'202612100077_')){
+    await cp(join('supabase/migrations',file),join(previous,'supabase','migrations',file));
+  }
+  return installer;
+}
+// A stopped PostgreSQL cluster can be copied to a new directory with the
+// same binaries. The previous directory stays untouched during the upgrade.
+async function reopenCopy(folder){
+  await closeClients();
+  stop();
+  const copy = join(dir,folder);
+  await mkdir(copy,{mode:0o700});
+  await cp(cluster,copy,{recursive:true});
+  cluster=copy;
+  start();
+}
 const pwFile = join(dir, 'initial.txt');
 const secret = () => randomBytes(32).toString('hex');
 const admin = secret(), password = secret();
@@ -58,7 +84,8 @@ try {
       '--encoding=UTF8','--locale=C','--pwfile='+pwFile]);
   } finally { await unlink(pwFile); }
   start();
-  console.log(run(process.execPath,['scripts/init-local-db.mjs'],{...adminEnv,TR_CONTROL_LOCAL_RUNTIME_PASSWORD:password}).trim());
+  const install=upgrade?await previousInstaller():'scripts/init-local-db.mjs';
+  console.log(run(process.execPath,[install],{...adminEnv,TR_CONTROL_LOCAL_RUNTIME_PASSWORD:password}).trim());
   run(process.execPath,['scripts/local-admin.mjs','create','test@local.test'],{...adminEnv,TR_CONTROL_LOCAL_ADMIN_PASSWORD:secret()});
   const operator = await connect();
   const query = async (client, sql, params=[]) => (await client.query(sql,params)).rows[0];
@@ -83,9 +110,29 @@ try {
   const attempts=await Promise.allSettled([claim(operator),claim(other)]);
   assert.equal(attempts.filter(result=>result.status==='fulfilled').length,1);
   assert.match(attempts.find(result=>result.status==='rejected').reason.message,/insufficient stock/);
-  await closeClients();
-  stop();
-  start();
+  let previousTitle;
+  if(upgrade){
+    previousTitle=await sql("select public.create_financial_entry($1,$2,'expense','Despesa V2',14905,'2030-05-10',null,null,1,gen_random_uuid()) as value",args);
+    await reopenCopy('restored-v2');
+    const restored=await connect();
+    await identify(restored);
+    const old=await query(restored,`select to_regclass('public.operation_journal') is null as previous,
+      (select count(*)::int from public.sales where status='completed') as sales,
+      (select sum(amount_cents)::int from public.sale_payments) as paid,
+      (select sum(quantity)::int from public.stock_balances where product_id=$1) as quantity,
+      (select amount_cents::int from public.financial_entries where id=$2) as title`,[product,previousTitle]);
+    assert.deepEqual(old,{previous:true,sales:1,paid:100,quantity:0,title:14905});
+    await closeClients();
+    const update=verified=>run(process.execPath,['scripts/init-local-db.mjs'],
+      {...adminEnv,TR_CONTROL_LOCAL_BACKUP_VERIFIED:verified});
+    assert.throws(()=>update('0'),error=>String(error.stderr).includes('backup restaurável'));
+    update('1');
+    update('1');
+  }else{
+    await closeClients();
+    stop();
+    start();
+  }
   const reconnected = await connect();
   await identify(reconnected);
   const verification = await query(reconnected, `select
@@ -94,6 +141,14 @@ try {
     (select count(*)::int from public.customers) as customers,
     (select sum(amount_cents)::int from public.sale_payments) as paid`, [product]);
   assert.deepEqual(verification,{sales:1,balance:0,customers:1,paid:100});
+  if(upgrade){
+    const {calendar}=await query(reconnected,'select public.finance_console($1,$2,$3) as calendar',
+      [...args,{tab:'calendar',day:'2030-05-10',month:'2030-05-01'}]);
+    assert.equal(calendar.entries.length,1);
+    assert.equal(calendar.entries[0].id,previousTitle);
+    assert.equal(calendar.entries[0].selected,14905);
+    console.log('V2 restaurada e atualizada duas vezes. Venda, saldo, cliente, pagamento e despesa no novo calendário preservados.');
+  }
   console.log('PostgreSQL nativo: inicialização, perfil local, última unidade disputada por duas conexões, persistência após reinício do banco e pagamento único conferidos.');
 
   const concurrent = await connect();
@@ -161,6 +216,61 @@ try {
     throw error;
   }
   console.log('PostgreSQL nativo: reenvio simultâneo, conversão simultânea e inventário com entrada concorrente conferidos.');
+
+  // V3 must also be correct with two real SQL sessions, including the case
+  // where the first response is lost while the other terminal is retrying.
+  await assert.rejects(query(concurrent,'select public.v3_practice($1,$2,true)',args),/demo only/);
+  const stock=async(client,action,body,token=randomUUID())=>(await query(client,
+    'select public.stock_operation($1,$2,$3,$4::jsonb,$5) as result',[...args,action,body,token])).result;
+  const finance=async(client,action,body,token=randomUUID())=>(await query(client,
+    'select public.finance_operation($1,$2,$3,$4::jsonb,$5) as result',[...args,action,body,token])).result;
+  async function singleWinner(requests,reason){
+    const results=await Promise.allSettled(requests);
+    assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+    assert.match(results.find(r=>r.status==='rejected').reason.message,reason);
+    return results.find(r=>r.status==='fulfilled').value;
+  }
+  const sku=await createProduct('V3-NATIVE-ONE',2);
+  const lot=await stock(reconnected,'lot',{product:sku,qty:1,lot:'ÚNICO',expires:'2099-10-10'});
+  const lose=client=>stock(client,'loss',{product:sku,qty:1,kind:'damage',lotId:lot.id,reason:'Avaria conferida'});
+  const lost=await singleWinner([lose(reconnected),lose(concurrent)],/insufficient lot/);
+  const restore=client=>stock(client,'reverse',{movement:lost.id});
+  await singleWinner([restore(reconnected),restore(concurrent)],/invalid reversal/);
+  const catalog=async()=> (await query(concurrent,"select public.stock_console($1,$2,$3::jsonb) s",
+    [...args,{product:sku}])).s.items[0];
+  assert.equal((await catalog()).on_hand,2);
+  const price=(client,price)=>stock(client,'prices',{rows:[{id:sku,old:500,price,cost:200}]});
+  await singleWinner([price(reconnected,600),price(concurrent,700)],/price changed/);
+  assert([600,700].includes((await catalog()).price));
+  const token=randomUUID(),bill={kind:'expense',description:'Teste de concorrência',due:'2030-01-31',
+    amount:923,parts:1,party:'Teste',category:'Teste'};
+  const billA=client=>finance(client,'create',{rows:[bill]},token);
+  const [x,y]=await Promise.all([billA(reconnected),billA(concurrent)]);
+  assert.deepEqual(x,y);
+  const {id:account}=await query(concurrent,"select id from financial_accounts where company_id=$1 and branch_id=$2 and kind='cash' limit 1",args);
+  const batch=client=>finance(client,'settle',{kind:'expense',account,rows:[{id:x.id,due:bill.due,amount:923,expected:923}]});
+  await singleWinner([batch(concurrent),batch(reconnected)],/entry changed/);
+  const check=await query(reconnected,"select count(*)::int n,sum(paid_cents)::int paid from financial_entries where description=$1",[bill.description]);
+  assert.deepEqual(check,{n:1,paid:923});
+  console.log('V3 em duas conexões. Lote, estorno, preços, título repetido e baixa sem duplicação conferidos.');
+  if(upgrade){
+    const doc=randomUUID();
+    const proof={name:'Exemplo.pdf',mime:'application/pdf',content:Buffer.from('%PDF-1.4\nSomente teste\n%%EOF').toString('base64')};
+    await finance(concurrent,'document',{entry:x.id,...proof},doc);
+    const before=await catalog();
+    await reopenCopy('restored-v3');
+    const restored=await connect();
+    await identify(restored);
+    const after=await query(restored,`select public.read_finance_document($1,$2,$3) as proof,
+      public.stock_console($1,$2,$4::jsonb) as stock,
+      (select paid_cents::int from public.financial_entries where id=$5) as paid`,
+      [...args,doc,{product:sku},x.id]);
+    assert.deepEqual(after.proof,proof);
+    assert.deepEqual(after.stock.items[0],before);
+    assert.equal(after.paid,923);
+    assert.deepEqual(await billA(restored),x);
+    console.log('Cópia V3 restaurada com preço, lote, comprovante, baixa e histórico contra duplicação.');
+  }
 } catch (error) {
   console.error(String(error.stderr || error.message).replaceAll(admin, '[redigido]').replaceAll(password,'[redigido]').slice(0,900));
   process.exitCode=1;
